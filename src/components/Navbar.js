@@ -62,7 +62,7 @@ export default function Navbar() {
           </div>
 
           {/* Right Action Area */}
-          <div style={{ marginLeft: "auto", display: "flex", gap: "10px", alignItems: "center" }}>
+          <div className="nav-actions">
             {/* Ecosystem cross-link to ForgeHim */}
             <a
               href="https://forgehim.vercel.app"
@@ -106,11 +106,12 @@ export default function Navbar() {
                   openProModal("All Sculpt & Snatched Roadmaps");
                 }}
               >
-                {!trialClaimed ? "⚡ 7-Day Trial" : "👑 Get PRO"}
+                <span className="pro-badge-full">{!trialClaimed ? "⚡ 7-Day Trial" : "👑 Get PRO"}</span>
+                <span className="pro-badge-short">{!trialClaimed ? "⚡ Trial" : "👑 PRO"}</span>
               </button>
             ) : (
               <span
-                className="pill sm"
+                className="pill sm pro-status-pill"
                 style={{
                   borderColor: "var(--acc)",
                   color: "var(--acc)",
@@ -119,7 +120,7 @@ export default function Navbar() {
                   background: "rgba(255, 112, 166, 0.1)"
                 }}
               >
-                👑 PRO ATHLETE
+                👑 PRO<span className="pro-status-suffix"> ATHLETE</span>
               </span>
             )}
 
@@ -355,6 +356,35 @@ export default function Navbar() {
                 );
               })}
             </div>
+
+            {/* Ecosystem Cross-Link to FORGE HIM in Mobile Drawer */}
+            <a
+              href="https://forgehim.vercel.app"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="drawer-ecosystem-link"
+              onClick={closeMenu}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                padding: "12px 14px",
+                borderRadius: "14px",
+                background: "linear-gradient(135deg, rgba(255, 107, 44, 0.12) 0%, rgba(20, 16, 14, 0.8) 100%)",
+                border: "1px solid rgba(255, 107, 44, 0.35)",
+                textDecoration: "none",
+                marginTop: "10px"
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                <span style={{ fontSize: "20px" }}>🔥</span>
+                <div>
+                  <b style={{ color: "#FFA439", fontSize: "13px", display: "block" }}>Switch to FORGE HIM ↗</b>
+                  <span style={{ color: "var(--mut)", fontSize: "10.5px", display: "block" }}>Men&apos;s Calisthenics & Strength</span>
+                </div>
+              </div>
+              <span style={{ color: "#FFA439", fontSize: "14px", fontWeight: "900" }}>→</span>
+            </a>
           </div>
         </div>
       )}
