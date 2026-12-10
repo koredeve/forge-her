@@ -1,297 +1,418 @@
 "use client";
-import React, { useState } from "react";
-import AuthGate from "@/components/AuthGate";
-import { useAuth } from "@/context/AuthContext";
+import React, { useState, useMemo } from "react";
+import {
+  FUEL_GOALS,
+  TRAINING_FREQUENCIES,
+  DEFAULT_FUEL_INPUT,
+  calculateDailyFuel,
+  kgToLb,
+  lbToKg
+} from "@/lib/fuelCalculator";
+import { haptics } from "@/lib/haptics";
 
-export default function Fuel() {
-  const { user, openAuthModal } = useAuth();
-  const [weightKg, setWeightKg] = useState(60);
-  const [activePhase, setActivePhase] = useState("follicular"); // "follicular" | "luteal"
+export default function FuelPage() {
+  const [unit, setUnit] = useState(DEFAULT_FUEL_INPUT.unit); // "kg" | "lb"
+  const [weightKg, setWeightKg] = useState(DEFAULT_FUEL_INPUT.weightKg);
+  const [heightCm, setHeightCm] = useState(DEFAULT_FUEL_INPUT.heightCm);
+  const [age, setAge] = useState(DEFAULT_FUEL_INPUT.age);
+  const [goal, setGoal] = useState(DEFAULT_FUEL_INPUT.goal);
+  const [frequency, setFrequency] = useState(DEFAULT_FUEL_INPUT.frequency);
+  const [activePhase, setActivePhase] = useState(DEFAULT_FUEL_INPUT.phase); // "follicular" | "luteal"
 
-  const proteinMin = Math.round(weightKg * 1.6);
-  const proteinMax = Math.round(weightKg * 2.0);
-  const waterLiters = (weightKg * 0.038).toFixed(1);
-  const recompCals = Math.round(weightKg * 30);
+  const displayedWeight = unit === "kg" ? weightKg : kgToLb(weightKg);
+
+  const handleWeightChange = (rawVal) => {
+    const num = Number(rawVal);
+    if (!Number.isFinite(num) || num <= 0) return;
+    if (unit === "kg") {
+      setWeightKg(Math.round(num * 10) / 10);
+    } else {
+      setWeightKg(lbToKg(num));
+    }
+  };
+
+  const switchUnit = (nextUnit) => {
+    if (nextUnit === unit) return;
+    haptics.light();
+    setUnit(nextUnit);
+  };
+
+  const fuel = useMemo(
+    () =>
+      calculateDailyFuel({
+        unit,
+        weightKg,
+        heightCm,
+        age,
+        goal,
+        frequency,
+        phase: activePhase
+      }),
+    [unit, weightKg, heightCm, age, goal, frequency, activePhase]
+  );
 
   return (
-    <AuthGate
-      title="Feminine Fuel & Cycle Syncing"
-      subtitle="Sign in to access cycle-synced nutrition, anti-bloat protocols, and personalized protein formulas."
-      icon="🥗"
-    >
-      <div className="vw active" id="v-fuel">
-        {/* Banner */}
+    <div className="vw active" id="v-fuel">
+      {/* Banner */}
+      <div
+        style={{
+          position: "relative",
+          borderRadius: "20px",
+          overflow: "hidden",
+          border: "1px solid var(--ln)",
+          marginBottom: "24px",
+          height: "200px",
+          background: "#141118"
+        }}
+      >
+        <img
+          src="/banners/fuel.jpg"
+          alt="Feminine Nutrition and Cycle Syncing"
+          style={{
+            width: "100%",
+            height: "100%",
+            objectFit: "cover",
+            opacity: 0.42
+          }}
+        />
         <div
           style={{
-            position: "relative",
-            borderRadius: "20px",
-            overflow: "hidden",
-            border: "1.5px solid rgba(255, 112, 166, 0.35)",
-            marginBottom: "24px",
-            height: "220px",
-            background: "linear-gradient(135deg, #1f141d 0%, #0d0f12 100%)"
+            position: "absolute",
+            inset: 0,
+            background: "linear-gradient(180deg, rgba(12, 10, 15, 0.25) 0%, rgba(12, 10, 15, 0.94) 100%)",
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "flex-end",
+            padding: "20px 24px"
           }}
         >
-          <img
-            src="/banners/fuel.jpg"
-            alt="Feminine Nutrition"
-            style={{
-              width: "100%",
-              height: "100%",
-              objectFit: "cover",
-              opacity: 0.45,
-              filter: "contrast(115%) hue-rotate(315deg)"
-            }}
-          />
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              background: "linear-gradient(180deg, rgba(13, 15, 18, 0.2) 0%, rgba(13, 15, 18, 0.95) 100%)",
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "flex-end",
-              padding: "20px 24px"
-            }}
-          >
-            <span
-              className="pill"
-              style={{
-                alignSelf: "flex-start",
-                marginBottom: "6px",
-                borderColor: "var(--acc)",
-                color: "var(--acc)"
-              }}
+          <span className="kicker-text" style={{ marginBottom: "4px" }}>
+            FEMININE FUEL & CYCLE SYNCING
+          </span>
+          <h1 className="pg" style={{ margin: 0, fontSize: "clamp(24px, 4vw, 32px)" }}>
+            Fuel for <em>Silhouette & Tone</em>
+          </h1>
+        </div>
+      </div>
+
+      <p className="sub" style={{ maxWidth: "640px", marginBottom: "24px" }}>
+        Dial in hormone-supportive protein, balanced carbs, healthy fats, and anti-bloat hydration tailored to female physiology and cycle phase.
+      </p>
+
+      {/* Interactive Daily Fuel & Macro Calculator */}
+      <div className="card" style={{ padding: "20px", marginBottom: "28px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", marginBottom: "18px" }}>
+          <div>
+            <span className="kicker-text">FEMALE-TAILORED CALCULATOR</span>
+            <h2 style={{ fontSize: "20px", margin: "2px 0 0" }}>Daily Fuel & Macro Targets</h2>
+          </div>
+
+          <div className="segmented" style={{ width: "auto", maxWidth: "100%" }} role="group" aria-label="Weight unit toggle">
+            <button
+              type="button"
+              className={unit === "kg" ? "on" : ""}
+              aria-pressed={unit === "kg"}
+              onClick={() => switchUnit("kg")}
             >
-              🌸 FEMININE FUEL & CYCLE SYNCING
+              Metric (kg)
+            </button>
+            <button
+              type="button"
+              className={unit === "lb" ? "on" : ""}
+              aria-pressed={unit === "lb"}
+              onClick={() => switchUnit("lb")}
+            >
+              Imperial (lb)
+            </button>
+          </div>
+        </div>
+
+        {/* Inputs Row */}
+        <div className="grid g3" style={{ marginBottom: "16px" }}>
+          <div>
+            <label htmlFor="fuel-weight" style={{ display: "block", fontSize: "11.5px", color: "var(--mut)", fontWeight: 600, marginBottom: "5px" }}>
+              Weight ({unit})
+            </label>
+            <input
+              id="fuel-weight"
+              type="number"
+              min={unit === "kg" ? 35 : 77}
+              max={unit === "kg" ? 180 : 396}
+              step="0.5"
+              className="inp mono-num"
+              value={displayedWeight}
+              onChange={(e) => handleWeightChange(e.target.value)}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="fuel-height" style={{ display: "block", fontSize: "11.5px", color: "var(--mut)", fontWeight: 600, marginBottom: "5px" }}>
+              Height (cm)
+            </label>
+            <input
+              id="fuel-height"
+              type="number"
+              min={130}
+              max={210}
+              className="inp mono-num"
+              value={heightCm}
+              onChange={(e) => setHeightCm(Number(e.target.value) || 165)}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="fuel-age" style={{ display: "block", fontSize: "11.5px", color: "var(--mut)", fontWeight: 600, marginBottom: "5px" }}>
+              Age (years)
+            </label>
+            <input
+              id="fuel-age"
+              type="number"
+              min={16}
+              max={80}
+              className="inp mono-num"
+              value={age}
+              onChange={(e) => setAge(Number(e.target.value) || 28)}
+            />
+          </div>
+        </div>
+
+        {/* Goal & Training Frequency Selectors */}
+        <div className="grid g2" style={{ marginBottom: "20px" }}>
+          <div>
+            <span style={{ display: "block", fontSize: "11.5px", color: "var(--mut)", fontWeight: 600, marginBottom: "6px" }}>
+              Sculpt Goal
             </span>
-            <h1 className="pg" style={{ margin: 0, fontSize: "28px" }}>
-              Fuel for <em>Silhouette & Tone</em>
-            </h1>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "6px" }}>
+              {Object.values(FUEL_GOALS).map((g) => {
+                const active = goal === g.id;
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => {
+                      haptics.light();
+                      setGoal(g.id);
+                    }}
+                    style={{
+                      padding: "9px 6px",
+                      borderRadius: "10px",
+                      border: active ? "1px solid var(--acc)" : "1px solid var(--ln)",
+                      background: active ? "rgba(244, 108, 162, 0.14)" : "rgba(255,255,255,0.02)",
+                      color: active ? "var(--acc)" : "var(--tx-dim)",
+                      fontSize: "12px",
+                      fontWeight: 700,
+                      textAlign: "center"
+                    }}
+                  >
+                    {g.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mut sm" style={{ marginTop: "6px", fontSize: "12px" }}>
+              {FUEL_GOALS[goal]?.subtitle}
+            </p>
+          </div>
+
+          <div>
+            <span style={{ display: "block", fontSize: "11.5px", color: "var(--mut)", fontWeight: 600, marginBottom: "6px" }}>
+              Weekly Training Frequency
+            </span>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "6px" }}>
+              {Object.values(TRAINING_FREQUENCIES).map((f) => {
+                const active = frequency === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => {
+                      haptics.light();
+                      setFrequency(f.id);
+                    }}
+                    style={{
+                      padding: "9px 6px",
+                      borderRadius: "10px",
+                      border: active ? "1px solid var(--acc)" : "1px solid var(--ln)",
+                      background: active ? "rgba(244, 108, 162, 0.14)" : "rgba(255,255,255,0.02)",
+                      color: active ? "var(--acc)" : "var(--tx-dim)",
+                      fontSize: "12px",
+                      fontWeight: 700,
+                      textAlign: "center"
+                    }}
+                  >
+                    {f.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mut sm" style={{ marginTop: "6px", fontSize: "12px" }}>
+              Cycle phase sync: {activePhase === "luteal" ? "Luteal (+120 kcal & +0.25L water applied)" : "Follicular baseline applied"}
+            </p>
           </div>
         </div>
 
-        <p className="sub" style={{ maxWidth: "620px", color: "var(--tx-dim)", marginBottom: "26px" }}>
-          Nourish your hormone cycle, banish lower belly water retention, and supply clean amino acids to sculpt lean muscle tone without bulking.
-        </p>
-
-        {/* Cycle-Synced Nutrition Interactive Switcher */}
-        <div
-          style={{
-            background: "linear-gradient(135deg, #181119 0%, #0d0f12 100%)",
-            border: "1.5px solid rgba(255, 112, 166, 0.3)",
-            borderRadius: "18px",
-            padding: "20px",
-            marginBottom: "28px"
-          }}
-        >
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", marginBottom: "16px" }}>
-            <div>
-              <span className="cali-acc" style={{ color: "var(--acc)" }}>HORMONAL HARMONY</span>
-              <h3 style={{ fontSize: "19px", margin: "2px 0 0", fontWeight: "900" }}>Cycle-Synced Training & Nutrition</h3>
+        {/* Calculated Results */}
+        <div className="grid g4" style={{ marginBottom: "16px" }}>
+          <div style={{ background: "rgba(255,255,255,0.03)", border: "1px solid var(--ln)", borderRadius: "12px", padding: "14px" }}>
+            <span className="mut sm" style={{ fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.06em" }}>
+              Daily Calories
+            </span>
+            <div className="mono-num" style={{ fontSize: "24px", fontWeight: 800, color: "var(--acc-gold)", marginTop: "4px" }}>
+              {fuel.calories} <span style={{ fontSize: "12px", fontWeight: 600 }}>kcal</span>
             </div>
-
-            <div style={{ display: "flex", gap: "6px", background: "rgba(255,255,255,0.04)", padding: "4px", borderRadius: "10px" }}>
-              <button
-                style={{
-                  padding: "6px 14px",
-                  borderRadius: "8px",
-                  border: "none",
-                  cursor: "pointer",
-                  fontSize: "12px",
-                  fontWeight: "700",
-                  background: activePhase === "follicular" ? "linear-gradient(135deg, #ff70a6, #ff85a1)" : "transparent",
-                  color: activePhase === "follicular" ? "#0d0f12" : "var(--mut)"
-                }}
-                onClick={() => setActivePhase("follicular")}
-              >
-                🌱 Follicular Phase (Days 1–14)
-              </button>
-              <button
-                style={{
-                  padding: "6px 14px",
-                  borderRadius: "8px",
-                  border: "none",
-                  cursor: "pointer",
-                  fontSize: "12px",
-                  fontWeight: "700",
-                  background: activePhase === "luteal" ? "linear-gradient(135deg, #ffd166, #ff85a1)" : "transparent",
-                  color: activePhase === "luteal" ? "#0d0f12" : "var(--mut)"
-                }}
-                onClick={() => {
-                  if (!user) {
-                    openAuthModal("Sign in or create a free account to unlock Luteal Phase hormone diet protocols!");
-                    return;
-                  }
-                  setActivePhase("luteal");
-                }}
-              >
-                🌕 Luteal Phase (Days 15–28) {!user && "🔒"}
-              </button>
-            </div>
+            <span className="mut sm" style={{ fontSize: "11px" }}>BMR {fuel.bmr} · TDEE {fuel.tdee}</span>
           </div>
 
-          {activePhase === "follicular" ? (
-            <div className="g2">
-              <div style={{ background: "rgba(255,255,255,0.03)", padding: "14px", borderRadius: "12px", border: "1px solid var(--ln)" }}>
-                <b style={{ color: "var(--acc)", fontSize: "15px" }}>⚡ High Energy & Strength Window</b>
-                <p className="mut sm" style={{ marginTop: "6px", fontSize: "12.5px", lineHeight: "1.4" }}>
-                  Estrogen rises, boosting insulin sensitivity and neuromuscular recovery. Perfect time to hit higher rep targets and progressive push-up overload.
-                </p>
-              </div>
-              <div style={{ background: "rgba(255,255,255,0.03)", padding: "14px", borderRadius: "12px", border: "1px solid var(--ln)" }}>
-                <b style={{ color: "var(--ok)", fontSize: "15px" }}>🥗 Complex Carbs & Lean Amino Acids</b>
-                <p className="mut sm" style={{ marginTop: "6px", fontSize: "12.5px", lineHeight: "1.4" }}>
-                  Prioritize oats, quinoa, berries, salmon, and egg whites. Glycogen storage capacity is highest during this 14-day window.
-                </p>
-              </div>
+          <div style={{ background: "rgba(255,255,255,0.03)", border: "1px solid var(--ln)", borderRadius: "12px", padding: "14px" }}>
+            <span className="mut sm" style={{ fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.06em" }}>
+              Lean Protein
+            </span>
+            <div className="mono-num" style={{ fontSize: "24px", fontWeight: 800, color: "var(--acc)", marginTop: "4px" }}>
+              {fuel.proteinG}g
             </div>
-          ) : (
-            <div className="g2">
-              <div style={{ background: "rgba(255,255,255,0.03)", padding: "14px", borderRadius: "12px", border: "1px solid var(--ln)" }}>
-                <b style={{ color: "var(--warn)", fontSize: "15px" }}>🔥 Higher Metabolic Rate & Recovery</b>
-                <p className="mut sm" style={{ marginTop: "6px", fontSize: "12.5px", lineHeight: "1.4" }}>
-                  Progesterone peaks, increasing basal metabolic rate by 100–250 kcal/day. Focus on mind-muscle control, lower reps, and deeper isometric holds.
-                </p>
-              </div>
-              <div style={{ background: "rgba(255,255,255,0.03)", padding: "14px", borderRadius: "12px", border: "1px solid var(--ln)" }}>
-                <b style={{ color: "var(--acc-warm)", fontSize: "15px" }}>🥑 Healthy Fats & Magnesium Rich</b>
-                <p className="mut sm" style={{ marginTop: "6px", fontSize: "12.5px", lineHeight: "1.4" }}>
-                  Avocado, pumpkin seeds, dark leafy greens, and dark chocolate to combat progesterone cravings and stabilize blood sugar.
-                </p>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Macro & Hydration Recomp Calculator */}
-        <div
-          style={{
-            background: "rgba(255,255,255,0.02)",
-            border: "1px solid var(--ln)",
-            borderRadius: "18px",
-            padding: "20px",
-            marginBottom: "28px"
-          }}
-        >
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", marginBottom: "16px" }}>
-            <div>
-              <span className="cali-acc" style={{ color: "var(--acc)" }}>TARGET FORMULAS</span>
-              <h3 style={{ fontSize: "19px", margin: "2px 0 0", fontWeight: "900" }}>Daily Fuel & Hydration Formula</h3>
-            </div>
-
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <span className="mut sm">Your Weight:</span>
-              <input
-                type="number"
-                min="40"
-                max="140"
-                value={weightKg}
-                onChange={(e) => setWeightKg(Number(e.target.value) || 60)}
-                style={{
-                  width: "64px",
-                  background: "rgba(0,0,0,0.5)",
-                  border: "1px solid var(--ln)",
-                  borderRadius: "8px",
-                  padding: "6px 8px",
-                  color: "#fff",
-                  fontSize: "14px",
-                  fontWeight: "bold",
-                  textAlign: "center"
-                }}
-              />
-              <span style={{ fontSize: "13px", color: "var(--mut)" }}>kg</span>
-            </div>
+            <span className="mut sm" style={{ fontSize: "11px" }}>{fuel.proteinPct}% · Range {fuel.proteinRange.min}–{fuel.proteinRange.max}g</span>
           </div>
 
-          <div className="g3">
-            <div className="stat" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--ln)", borderRadius: "12px" }}>
-              <div className="v" style={{ color: "var(--acc)" }}>{proteinMin}–{proteinMax}g</div>
-              <div className="l">🥩 Daily Lean Protein</div>
+          <div style={{ background: "rgba(255,255,255,0.03)", border: "1px solid var(--ln)", borderRadius: "12px", padding: "14px" }}>
+            <span className="mut sm" style={{ fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.06em" }}>
+              Carbs & Fiber
+            </span>
+            <div className="mono-num" style={{ fontSize: "24px", fontWeight: 800, color: "var(--ok)", marginTop: "4px" }}>
+              {fuel.carbsG}g
             </div>
-            <div className="stat" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--ln)", borderRadius: "12px" }}>
-              <div className="v" style={{ color: "#3ed598" }}>{waterLiters} L</div>
-              <div className="l">💧 Anti-Bloat Hydration</div>
+            <span className="mut sm" style={{ fontSize: "11px" }}>{fuel.carbsPct}% · {fuel.fiberG}g fiber</span>
+          </div>
+
+          <div style={{ background: "rgba(255,255,255,0.03)", border: "1px solid var(--ln)", borderRadius: "12px", padding: "14px" }}>
+            <span className="mut sm" style={{ fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.06em" }}>
+              Fats & Hydration
+            </span>
+            <div className="mono-num" style={{ fontSize: "24px", fontWeight: 800, color: "var(--acc-warm)", marginTop: "4px" }}>
+              {fuel.fatG}g <span style={{ fontSize: "13px", color: "var(--tx-dim)" }}>· {fuel.waterLiters}L</span>
             </div>
-            <div className="stat" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--ln)", borderRadius: "12px" }}>
-              <div className="v" style={{ color: "var(--acc-gold)" }}>~{recompCals} kcal</div>
-              <div className="l">⚖️ Body Recomp Target</div>
-            </div>
+            <span className="mut sm" style={{ fontSize: "11px" }}>{fuel.fatPct}% fats · ~{fuel.waterOz} oz water</span>
           </div>
         </div>
 
-        {/* Anti-Bloat Flat Tummy Protocol */}
-        <div className="sect" style={{ marginBottom: "14px" }}>
-          <h2>The Anti-Bloat Flat Tummy Protocol</h2>
-          <span className="mut">How to keep the waist cinched all day</span>
-        </div>
-
-        <div style={{ position: "relative", marginBottom: "32px" }}>
-          {!user && (
-            <div
-              style={{
-                position: "absolute",
-                inset: 0,
-                background: "rgba(13, 15, 18, 0.85)",
-                backdropFilter: "blur(6px)",
-                borderRadius: "16px",
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                justifyContent: "center",
-                zIndex: 10,
-                padding: "24px",
-                textAlign: "center"
-              }}
-            >
-              <span style={{ fontSize: "36px", marginBottom: "8px" }}>🔒</span>
-              <h3 style={{ fontSize: "18px", margin: "0 0 6px" }}>Anti-Bloat Protocol Locked</h3>
-              <p className="mut sm" style={{ maxWidth: "360px", marginBottom: "16px", fontSize: "13px" }}>
-                Create a free account to unlock daily anti-bloat routines and morning vacuum guidelines.
-              </p>
-              <button
-                className="btn"
-                style={{ background: "linear-gradient(135deg, #ff70a6, #ff3d68)", color: "#000", fontWeight: "900", padding: "10px 22px" }}
-                onClick={() => openAuthModal("Sign in or register to unlock the full Anti-Bloat Protocol.")}
-              >
-                🔐 Sign In / Free Account →
-              </button>
-            </div>
-          )}
-
-          <div className="grid g3">
-            <div className="card" style={{ padding: "16px" }}>
-              <div style={{ fontSize: "28px", marginBottom: "6px" }}>☕</div>
-              <b style={{ fontSize: "15px", color: "#fff", display: "block", marginBottom: "4px" }}>
-                Fasted Morning Vacuum
-              </b>
-              <p className="mut sm" style={{ fontSize: "12px", lineHeight: "1.4" }}>
-                Practice your 3 rounds of stomach vacuums before consuming food or coffee. An empty digestive tract allows deepest TVA retraction.
-              </p>
-            </div>
-
-            <div className="card" style={{ padding: "16px" }}>
-              <div style={{ fontSize: "28px", marginBottom: "6px" }}>🥒</div>
-              <b style={{ fontSize: "15px", color: "#fff", display: "block", marginBottom: "4px" }}>
-                Potassium-Sodium Balance
-              </b>
-              <p className="mut sm" style={{ fontSize: "12px", lineHeight: "1.4" }}>
-                High sodium without potassium pulls fluid under the subcutaneous skin layer. A cup of cucumber water or coconut water immediately restores cellular balance.
-              </p>
-            </div>
-
-            <div className="card" style={{ padding: "16px" }}>
-              <div style={{ fontSize: "28px", marginBottom: "6px" }}>🚫</div>
-              <b style={{ fontSize: "15px", color: "#fff", display: "block", marginBottom: "4px" }}>
-                Zero Carbonation Rule
-              </b>
-              <p className="mut sm" style={{ fontSize: "12px", lineHeight: "1.4" }}>
-                Sparkling water and soda trap gas bubbles against the stomach lining, creating immediate visual distension. Stick to still water with lemon or mint.
-              </p>
-            </div>
+        {/* Macro Split Bar */}
+        <div>
+          <div style={{ display: "flex", height: "10px", borderRadius: "99px", overflow: "hidden", background: "rgba(255,255,255,0.06)" }}>
+            <div style={{ width: `${fuel.proteinPct}%`, background: "var(--acc)" }} title={`Protein ${fuel.proteinPct}%`} />
+            <div style={{ width: `${fuel.carbsPct}%`, background: "var(--ok)" }} title={`Carbs ${fuel.carbsPct}%`} />
+            <div style={{ width: `${fuel.fatPct}%`, background: "var(--acc-warm)" }} title={`Healthy Fats ${fuel.fatPct}%`} />
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "8px", marginTop: "8px", fontSize: "12px", color: "var(--mut)" }}>
+            <span><strong style={{ color: "var(--acc)" }}>Protein</strong> {fuel.proteinG}g ({fuel.proteinPct}%)</span>
+            <span><strong style={{ color: "var(--ok)" }}>Carbs</strong> {fuel.carbsG}g ({fuel.carbsPct}%)</span>
+            <span><strong style={{ color: "var(--acc-warm)" }}>Healthy Fats</strong> {fuel.fatG}g ({fuel.fatPct}%)</span>
           </div>
         </div>
       </div>
-    </AuthGate>
+
+      {/* Cycle-Synced Nutrition Switcher (Unlocked for all users) */}
+      <div className="card" style={{ padding: "20px", marginBottom: "28px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", marginBottom: "16px" }}>
+          <div>
+            <span className="kicker-text">HORMONAL HARMONY</span>
+            <h2 style={{ fontSize: "19px", margin: "2px 0 0" }}>Cycle-Synced Training & Nutrition</h2>
+          </div>
+
+          <div className="segmented" style={{ width: "auto", maxWidth: "100%" }} role="group" aria-label="Cycle phase switcher">
+            <button
+              type="button"
+              className={activePhase === "follicular" ? "on" : ""}
+              aria-pressed={activePhase === "follicular"}
+              onClick={() => {
+                haptics.light();
+                setActivePhase("follicular");
+              }}
+            >
+              Follicular (Days 1–14)
+            </button>
+            <button
+              type="button"
+              className={activePhase === "luteal" ? "on" : ""}
+              aria-pressed={activePhase === "luteal"}
+              onClick={() => {
+                haptics.light();
+                setActivePhase("luteal");
+              }}
+            >
+              Luteal (Days 15–28)
+            </button>
+          </div>
+        </div>
+
+        {activePhase === "follicular" ? (
+          <div className="g2">
+            <div style={{ background: "rgba(255,255,255,0.03)", padding: "15px", borderRadius: "12px", border: "1px solid var(--ln)" }}>
+              <b style={{ color: "var(--acc)", fontSize: "15px" }}>High Energy & Strength Window</b>
+              <p className="mut sm" style={{ marginTop: "6px", fontSize: "13px", lineHeight: 1.5 }}>
+                Estrogen rises, boosting insulin sensitivity and neuromuscular recovery. Ideal time to push progressive push-up reps, glute ladders, and metabolic sessions.
+              </p>
+            </div>
+            <div style={{ background: "rgba(255,255,255,0.03)", padding: "15px", borderRadius: "12px", border: "1px solid var(--ln)" }}>
+              <b style={{ color: "var(--ok)", fontSize: "15px" }}>Complex Carbs & Lean Amino Acids</b>
+              <p className="mut sm" style={{ marginTop: "6px", fontSize: "13px", lineHeight: 1.5 }}>
+                Prioritize oats, quinoa, berries, wild salmon, Greek yogurt, and egg whites. Glycogen storage capacity peaks during this 14-day phase.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="g2">
+            <div style={{ background: "rgba(255,255,255,0.03)", padding: "15px", borderRadius: "12px", border: "1px solid var(--ln)" }}>
+              <b style={{ color: "var(--warn)", fontSize: "15px" }}>Higher Metabolic Rate & Recovery (+120 kcal)</b>
+              <p className="mut sm" style={{ marginTop: "6px", fontSize: "13px", lineHeight: 1.5 }}>
+                Progesterone elevates resting energy expenditure by ~100–200 kcal/day. Shift toward mind-muscle control, posture flows, TVA vacuums, and longer isometric holds.
+              </p>
+            </div>
+            <div style={{ background: "rgba(255,255,255,0.03)", padding: "15px", borderRadius: "12px", border: "1px solid var(--ln)" }}>
+              <b style={{ color: "var(--acc-warm)", fontSize: "15px" }}>Magnesium, Potassium & Slow Carbs</b>
+              <p className="mut sm" style={{ marginTop: "6px", fontSize: "13px", lineHeight: 1.5 }}>
+                Avocado, pumpkin seeds, sweet potatoes, dark leafy greens, and +0.25L extra water stabilize blood sugar and flush luteal water retention.
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Anti-Bloat Protocol (Unlocked for all users) */}
+      <div className="sect" style={{ marginBottom: "14px" }}>
+        <h2>The Anti-Bloat Flat Tummy Protocol</h2>
+        <span className="mut sm">Daily habits to keep the waistline light and cinched</span>
+      </div>
+
+      <div className="grid g3" style={{ marginBottom: "24px" }}>
+        <div className="card" style={{ padding: "18px" }}>
+          <span className="kicker-text">01 · MORNING</span>
+          <b style={{ fontSize: "15.5px", color: "var(--tx)", display: "block", margin: "4px 0 6px" }}>
+            Fasted Morning Vacuum
+          </b>
+          <p className="mut sm" style={{ fontSize: "13px", lineHeight: 1.5 }}>
+            Practice 3 rounds of stomach vacuums before food or coffee. An empty digestive tract allows deepest transverse abdominis retraction.
+          </p>
+        </div>
+
+        <div className="card" style={{ padding: "18px" }}>
+          <span className="kicker-text">02 · ELECTROLYTES</span>
+          <b style={{ fontSize: "15.5px", color: "var(--tx)", display: "block", margin: "4px 0 6px" }}>
+            Potassium-Sodium Balance
+          </b>
+          <p className="mut sm" style={{ fontSize: "13px", lineHeight: 1.5 }}>
+            High sodium without potassium retains subcutaneous fluid. Cucumber water, leafy greens, or coconut water quickly restores cellular balance.
+          </p>
+        </div>
+
+        <div className="card" style={{ padding: "18px" }}>
+          <span className="kicker-text">03 · HYDRATION</span>
+          <b style={{ fontSize: "15.5px", color: "var(--tx)", display: "block", margin: "4px 0 6px" }}>
+            Still Water Over Carbonation
+          </b>
+          <p className="mut sm" style={{ fontSize: "13px", lineHeight: 1.5 }}>
+            Sparkling drinks trap gas against the stomach wall, creating temporary distension. Stick to still water with lemon, ginger, or fresh mint.
+          </p>
+        </div>
+      </div>
+    </div>
   );
 }

@@ -2,233 +2,386 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useFitness } from "@/context/FitnessContext";
 import { haptics } from "@/lib/haptics";
-import AuthGate from "@/components/AuthGate";
+import { createTimerState, tickTimerState } from "@/lib/fitnessLogic";
 
-export default function Timer() {
-  const { playBeep } = useFitness();
+const PRESETS = [
+  { id: "vacuum", name: "TVA Vacuum", detail: "20s / 15s × 4", work: 20, rest: 15, rounds: 4 },
+  { id: "glute", name: "Glute Burn", detail: "45s / 15s × 6", work: 45, rest: 15, rounds: 6 },
+  { id: "tabata", name: "Tabata Sculpt", detail: "20s / 10s × 8", work: 20, rest: 10, rounds: 8 },
+  { id: "tone", name: "Lean Tone", detail: "40s / 20s × 8", work: 40, rest: 20, rounds: 8 }
+];
+
+function formatClock(sec) {
+  const safe = Math.max(0, Math.round(Number(sec) || 0));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return m > 0 ? `${m}:${String(s).padStart(2, "0")}` : `${s}s`;
+}
+
+export default function TimerPage() {
+  const { playBeep, sound, setSound } = useFitness();
 
   const [workSec, setWorkSec] = useState(25);
   const [restSec, setRestSec] = useState(15);
   const [rounds, setRounds] = useState(6);
+  const [activePreset, setActivePreset] = useState(null);
 
-  const [curPhase, setCurPhase] = useState("IDLE"); // IDLE, WORK, REST, DONE
-  const [curRound, setCurRound] = useState(1);
-  const [timeLeft, setTimeLeft] = useState(25);
-  const [totalElapsed, setTotalElapsed] = useState(0);
+  const [timerState, setTimerState] = useState(() => createTimerState(25, 15, 6));
+  const stateRef = useRef(timerState);
 
-  const intervalRef = useRef(null);
+  useEffect(() => {
+    stateRef.current = timerState;
+  }, [timerState]);
 
-  const totalDuration = rounds * (workSec + restSec);
-  const strokeDashoffset = 628 * (1 - timeLeft / (curPhase === "WORK" ? workSec : restSec || 1));
+  const isRunning = (timerState.phase === "WORK" || timerState.phase === "REST") && !timerState.isPaused;
+  const isActive = timerState.phase === "WORK" || timerState.phase === "REST";
 
-  const startTimer = () => {
+  // StrictMode-safe interval: reads stateRef and fires audio/haptics once outside React state updaters
+  useEffect(() => {
+    if (!isRunning) return;
+
+    const id = setInterval(() => {
+      const { nextState, event } = tickTimerState(stateRef.current);
+      stateRef.current = nextState;
+      setTimerState(nextState);
+
+      if (event === "countdown") {
+        playBeep(660, 0.08);
+        haptics.countdown();
+      } else if (event === "toRest") {
+        playBeep(440, 0.22);
+        haptics.light();
+      } else if (event === "toWork") {
+        playBeep(880, 0.22);
+        haptics.medium();
+      } else if (event === "done") {
+        playBeep(1180, 0.38);
+        haptics.success();
+      }
+    }, 1000);
+
+    return () => clearInterval(id);
+  }, [isRunning, playBeep]);
+
+  const handleStart = () => {
     haptics.medium();
-    setCurPhase("WORK");
-    setCurRound(1);
-    setTimeLeft(workSec);
-    setTotalElapsed(0);
+    const fresh = {
+      ...createTimerState(workSec, restSec, rounds),
+      phase: "WORK",
+      isPaused: false
+    };
+    stateRef.current = fresh;
+    setTimerState(fresh);
     playBeep(880, 0.2);
   };
 
-  const stopTimer = () => {
-    setCurPhase("IDLE");
-    clearInterval(intervalRef.current);
+  const handlePauseResume = () => {
+    haptics.light();
+    const next = {
+      ...stateRef.current,
+      isPaused: !stateRef.current.isPaused
+    };
+    stateRef.current = next;
+    setTimerState(next);
   };
 
-  const applyPreset = (w, r, rnd) => {
-    stopTimer();
-    setWorkSec(w);
-    setRestSec(r);
-    setRounds(rnd);
-    setTimeLeft(w);
+  const handleReset = () => {
+    haptics.light();
+    const idle = createTimerState(workSec, restSec, rounds);
+    stateRef.current = idle;
+    setTimerState(idle);
   };
 
-  useEffect(() => {
-    if (curPhase === "WORK" || curPhase === "REST") {
-      intervalRef.current = setInterval(() => {
-        setTotalElapsed((prev) => prev + 1);
-        setTimeLeft((prev) => {
-          if (prev <= 4 && prev > 1) {
-            playBeep(660, 0.08);
-            haptics.countdown();
-          }
-          if (prev <= 1) {
-            if (curPhase === "WORK") {
-              if (curRound >= rounds) {
-                setCurPhase("DONE");
-                haptics.success();
-                playBeep(1200, 0.4);
-                clearInterval(intervalRef.current);
-                return 0;
-              } else {
-                setCurPhase("REST");
-                haptics.light();
-                playBeep(440, 0.25);
-                return restSec;
-              }
-            } else {
-              setCurRound((r) => r + 1);
-              setCurPhase("WORK");
-              haptics.medium();
-              playBeep(880, 0.25);
-              return workSec;
-            }
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    } else {
-      clearInterval(intervalRef.current);
+  const applyPreset = (preset) => {
+    haptics.light();
+    setActivePreset(preset.id);
+    setWorkSec(preset.work);
+    setRestSec(preset.rest);
+    setRounds(preset.rounds);
+    const idle = createTimerState(preset.work, preset.rest, preset.rounds);
+    stateRef.current = idle;
+    setTimerState(idle);
+  };
+
+  const handleWorkChange = (val) => {
+    const clean = Math.max(5, Math.min(600, parseInt(val, 10) || 5));
+    setActivePreset(null);
+    setWorkSec(clean);
+    if (!isActive) {
+      const idle = createTimerState(clean, restSec, rounds);
+      stateRef.current = idle;
+      setTimerState(idle);
     }
+  };
 
-    return () => clearInterval(intervalRef.current);
-  }, [curPhase, curRound, rounds, workSec, restSec]);
+  const handleRestChange = (val) => {
+    const clean = Math.max(0, Math.min(300, parseInt(val, 10) || 0));
+    setActivePreset(null);
+    setRestSec(clean);
+    if (!isActive) {
+      const idle = createTimerState(workSec, clean, rounds);
+      stateRef.current = idle;
+      setTimerState(idle);
+    }
+  };
+
+  const handleRoundsChange = (val) => {
+    const clean = Math.max(1, Math.min(50, parseInt(val, 10) || 1));
+    setActivePreset(null);
+    setRounds(clean);
+    if (!isActive) {
+      const idle = createTimerState(workSec, restSec, clean);
+      stateRef.current = idle;
+      setTimerState(idle);
+    }
+  };
+
+  const totalPlanSec = rounds * workSec + Math.max(0, rounds - 1) * restSec;
+  const phaseDenom =
+    timerState.phase === "REST"
+      ? Math.max(1, timerState.restSec)
+      : Math.max(1, timerState.workSec);
+  const progressRatio =
+    timerState.phase === "IDLE"
+      ? 1
+      : timerState.phase === "DONE"
+      ? 0
+      : Math.max(0, Math.min(1, timerState.timeLeft / phaseDenom));
+  const strokeDashoffset = 628 * (1 - progressRatio);
+
+  const ringColor =
+    timerState.phase === "REST"
+      ? "var(--ok)"
+      : timerState.phase === "DONE"
+      ? "var(--acc-gold)"
+      : timerState.isPaused
+      ? "var(--warn)"
+      : "var(--acc)";
+
+  const phaseLabel =
+    timerState.phase === "IDLE"
+      ? "READY"
+      : timerState.phase === "DONE"
+      ? "COMPLETE"
+      : timerState.isPaused
+      ? `${timerState.phase} · PAUSED`
+      : timerState.phase;
 
   return (
-    <AuthGate
-      title="Sculpt Interval Timer"
-      subtitle="Sign in to use customizable Tabata, TVA vacuum intervals, and audio cadences."
-      icon="⏱️"
-    >
-      <div className="vw active" id="v-timer">
-        <span className="cali-acc" style={{ color: "var(--acc)" }}>PRECISION CADENCE</span>
-        <h1 className="pg" style={{ margin: "4px 0" }}>
-          Sculpt <em>Timer</em>
-        </h1>
-        <p className="sub" style={{ maxWidth: "600px", color: "var(--tx-dim)", marginBottom: "22px" }}>
-          TVA vacuums, glute burn intervals, and metabolic sculpt circuits with acoustic tone beeps and phone haptics.
-        </p>
+    <div className="vw active" id="v-timer">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: "12px", marginBottom: "20px" }}>
+        <div>
+          <span className="kicker-text">PRECISION INTERVAL CADENCE</span>
+          <h1 className="pg" style={{ margin: "4px 0 6px" }}>
+            Sculpt <em>Timer</em>
+          </h1>
+          <p className="sub" style={{ maxWidth: "560px", marginBottom: 0 }}>
+            TVA vacuums, glute burn intervals, and metabolic sculpt circuits with acoustic beeps, haptics, and instant pause/resume.
+          </p>
+        </div>
 
-        <div className="tgrid">
-          {/* Controls column */}
-          <div className="card" style={{ border: "1.5px solid rgba(255, 112, 166, 0.3)" }}>
-            <h3 style={{ fontSize: "18px", marginBottom: "14px", color: "#fff" }}>Cadence Settings</h3>
-            <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-              <div className="tf">
-                Work (seconds)
-                <input
-                  type="number"
-                  value={workSec}
-                  onChange={(e) => setWorkSec(Math.max(5, parseInt(e.target.value, 10) || 5))}
-                  disabled={curPhase !== "IDLE"}
-                />
-              </div>
-              <div className="tf">
-                Rest (seconds)
-                <input
-                  type="number"
-                  value={restSec}
-                  onChange={(e) => setRestSec(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                  disabled={curPhase !== "IDLE"}
-                />
-              </div>
-              <div className="tf">
-                Total Rounds
-                <input
-                  type="number"
-                  value={rounds}
-                  onChange={(e) => setRounds(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                  disabled={curPhase !== "IDLE"}
-                />
-              </div>
+        <button
+          className="btn gh sm"
+          onClick={() => setSound(!sound)}
+          aria-pressed={sound}
+        >
+          {sound ? "Audio Cues: On" : "Audio Cues: Muted"}
+        </button>
+      </div>
+
+      <div className="tgrid">
+        {/* Controls Column */}
+        <div className="card" style={{ padding: "20px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "14px" }}>
+            <h2 style={{ fontSize: "17px", margin: 0 }}>Cadence Settings</h2>
+            <span className="mono-num mut sm">Total: {formatClock(totalPlanSec)}</span>
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+            <div className="tf">
+              <label htmlFor="timer-work">Work (seconds)</label>
+              <input
+                id="timer-work"
+                type="number"
+                min={5}
+                max={600}
+                className="mono-num"
+                value={workSec}
+                onChange={(e) => handleWorkChange(e.target.value)}
+                disabled={isActive}
+              />
             </div>
 
-            <div style={{ marginTop: "18px", display: "flex", gap: "8px" }}>
-              {curPhase === "IDLE" || curPhase === "DONE" ? (
+            <div className="tf">
+              <label htmlFor="timer-rest">Rest (seconds)</label>
+              <input
+                id="timer-rest"
+                type="number"
+                min={0}
+                max={300}
+                className="mono-num"
+                value={restSec}
+                onChange={(e) => handleRestChange(e.target.value)}
+                disabled={isActive}
+              />
+            </div>
+
+            <div className="tf">
+              <label htmlFor="timer-rounds">Total Rounds</label>
+              <input
+                id="timer-rounds"
+                type="number"
+                min={1}
+                max={50}
+                className="mono-num"
+                value={rounds}
+                onChange={(e) => handleRoundsChange(e.target.value)}
+                disabled={isActive}
+              />
+            </div>
+          </div>
+
+          {/* Primary Controls */}
+          <div style={{ marginTop: "18px", display: "flex", gap: "8px", flexWrap: "wrap" }}>
+            {!isActive ? (
+              <button
+                className="btn"
+                style={{ flex: 1, justifyContent: "center" }}
+                onClick={handleStart}
+              >
+                {timerState.phase === "DONE" ? "Restart Timer" : "Start Timer"}
+              </button>
+            ) : (
+              <>
                 <button
                   className="btn"
-                  style={{
-                    flex: 1,
-                    justifyContent: "center",
-                    background: "linear-gradient(135deg, #ff70a6 0%, #ff85a1 100%)",
-                    color: "#0d0f12",
-                    fontWeight: "800"
-                  }}
-                  onClick={startTimer}
+                  style={{ flex: 1.4, justifyContent: "center" }}
+                  onClick={handlePauseResume}
                 >
-                  ▶ Start Timer
+                  {timerState.isPaused ? "Resume" : "Pause"}
                 </button>
-              ) : (
                 <button
                   className="btn gh"
                   style={{ flex: 1, justifyContent: "center" }}
-                  onClick={stopTimer}
+                  onClick={handleReset}
                 >
-                  ⏹ Reset
+                  Reset
                 </button>
-              )}
-            </div>
-
-            <div style={{ marginTop: "20px" }}>
-              <span className="mut sm">Aesthetic Presets:</span>
-              <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "8px" }}>
-                <button className="pill" onClick={() => applyPreset(20, 15, 4)}>
-                  ⏳ TVA Vacuum 20s/15s ×4
-                </button>
-                <button className="pill" onClick={() => applyPreset(45, 15, 6)}>
-                  🍑 Glute Burn 45s/15s ×6
-                </button>
-                <button className="pill" onClick={() => applyPreset(20, 10, 8)}>
-                  🔥 Tabata Sculpt 20s/10s ×8
-                </button>
-                <button className="pill" onClick={() => applyPreset(40, 20, 8)}>
-                  ✨ Lean Tone 40s/20s ×8
-                </button>
-              </div>
-            </div>
+              </>
+            )}
           </div>
 
-          {/* Clock circle column */}
-          <div
-            className="card"
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              minHeight: "320px",
-              border: "1.5px solid rgba(255, 112, 166, 0.3)",
-              background: "linear-gradient(180deg, #181119 0%, #0d0f12 100%)"
-            }}
-          >
-            <div className="ring">
-              <svg width="240" height="240" viewBox="0 0 240 240">
-                <circle cx="120" cy="120" r="100" stroke="rgba(255, 255, 255, 0.08)" strokeWidth="12" fill="none" />
-                <circle
-                  cx="120"
-                  cy="120"
-                  r="100"
-                  stroke={curPhase === "REST" ? "#3ed598" : "var(--acc)"}
-                  strokeWidth="12"
-                  fill="none"
-                  strokeDasharray="628"
-                  strokeDashoffset={isNaN(strokeDashoffset) ? 0 : strokeDashoffset}
-                  strokeLinecap="round"
-                  style={{ transition: "stroke-dashoffset 0.25s linear" }}
-                />
-              </svg>
-
-              <div className="cin">
-                <span
-                  className="ph"
-                  style={{
-                    fontSize: "13px",
-                    fontWeight: "800",
-                    color: curPhase === "REST" ? "#3ed598" : "var(--acc)",
-                    textTransform: "uppercase"
-                  }}
-                >
-                  {curPhase === "IDLE" ? "READY 🌸" : curPhase}
-                </span>
-                <b style={{ fontSize: "52px", color: "#fff" }}>{curPhase === "IDLE" ? workSec : timeLeft}</b>
-                <span className="mut sm" style={{ fontSize: "12px" }}>
-                  {curPhase === "IDLE" ? "Tap Start" : `Round ${curRound} / ${rounds}`}
-                </span>
-              </div>
+          {/* Presets */}
+          <div style={{ marginTop: "22px", paddingTop: "16px", borderTop: "1px solid var(--ln)" }}>
+            <span className="mut sm" style={{ display: "block", marginBottom: "10px", fontWeight: 600 }}>
+              Quick Presets
+            </span>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+              {PRESETS.map((preset) => {
+                const selected = activePreset === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => applyPreset(preset)}
+                    style={{
+                      textAlign: "left",
+                      padding: "10px 12px",
+                      borderRadius: "10px",
+                      border: selected ? "1px solid var(--acc)" : "1px solid var(--ln)",
+                      background: selected ? "rgba(244, 108, 162, 0.1)" : "rgba(255,255,255,0.02)",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "2px",
+                      transition: "border-color 0.15s ease"
+                    }}
+                  >
+                    <span style={{ fontSize: "13px", fontWeight: 700, color: selected ? "var(--acc)" : "var(--tx)" }}>
+                      {preset.name}
+                    </span>
+                    <span className="mono-num mut" style={{ fontSize: "11px" }}>
+                      {preset.detail}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
+
+        {/* Clock Ring Column */}
+        <div
+          className="card"
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            minHeight: "340px",
+            padding: "24px",
+            background: "linear-gradient(180deg, #18131d 0%, #110e15 100%)"
+          }}
+        >
+          <div className="ring">
+            <svg width="240" height="240" viewBox="0 0 240 240" aria-hidden="true">
+              <circle cx="120" cy="120" r="100" stroke="rgba(255, 255, 255, 0.08)" strokeWidth="11" fill="none" />
+              <circle
+                cx="120"
+                cy="120"
+                r="100"
+                stroke={ringColor}
+                strokeWidth="11"
+                fill="none"
+                strokeDasharray="628"
+                strokeDashoffset={strokeDashoffset}
+                strokeLinecap="round"
+                style={{ transition: "stroke-dashoffset 0.25s linear, stroke 0.2s ease" }}
+              />
+            </svg>
+
+            <div className="cin">
+              <span
+                className="ph"
+                style={{
+                  fontSize: "11.5px",
+                  fontWeight: 800,
+                  color: ringColor,
+                  letterSpacing: "0.14em"
+                }}
+              >
+                {phaseLabel}
+              </span>
+              <b className="mono-num" style={{ fontSize: "52px", color: "var(--tx)", lineHeight: 1.05, margin: "4px 0" }}>
+                {timerState.phase === "IDLE" ? workSec : timerState.timeLeft}
+              </b>
+              <span className="mono-num mut sm" style={{ fontSize: "12px" }}>
+                {timerState.phase === "IDLE"
+                  ? "Tap Start"
+                  : timerState.phase === "DONE"
+                  ? `${rounds} rounds done`
+                  : `Round ${timerState.round} / ${timerState.rounds}`}
+              </span>
+            </div>
+          </div>
+
+          <div
+            style={{
+              marginTop: "20px",
+              display: "flex",
+              gap: "20px",
+              fontSize: "12px",
+              color: "var(--mut)"
+            }}
+          >
+            <span>
+              Elapsed: <strong className="mono-num" style={{ color: "var(--tx)" }}>{formatClock(timerState.totalElapsed)}</strong>
+            </span>
+            <span>
+              Cadence: <strong className="mono-num" style={{ color: "var(--tx)" }}>{workSec}s / {restSec}s</strong>
+            </span>
+          </div>
+        </div>
       </div>
-    </AuthGate>
+    </div>
   );
 }

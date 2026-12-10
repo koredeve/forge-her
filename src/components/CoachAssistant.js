@@ -1,103 +1,183 @@
 "use client";
 import React, { useState, useRef, useEffect } from "react";
 import { useFitness } from "@/context/FitnessContext";
-import { useAuth } from "@/context/AuthContext";
 import { EXDB, SKILLS, PROGRAMS, WORKOUTS } from "@/data/db";
 import { haptics } from "@/lib/haptics";
 
-// Specialized Feminine Biomechanics & Aesthetics Knowledge Base
 const HER_KNOWLEDGE = {
-  waist: `⏳ **How to Cinch the Waistline (The TVA Internal Corset):**
-• **The Mistake:** Standard heavy weighted side-bends or hundreds of crunches can actually *hypertrophy* the external obliques and push the abdominal wall forward, widening your waist!
-• **The Secret:** The **Transverse Abdominis (TVA)** is your deep internal muscular belt. When tightened, it draws the organs inward and reduces waist circumference by 1 to 2.5 inches.
-• **The Morning Vacuum Protocol:**
-  1. Do it first thing upon waking on an empty stomach.
-  2. Exhale ALL air until your lungs are completely empty.
-  3. Pull your navel back toward your spine and up under the ribcage.
-  4. Hold for 15–30 seconds while taking tiny sips of air. Repeat for 3–4 rounds.
-• **Pair with:** Dead Bugs and Plank Hip Dips to sculpt defined, flat side lines without bulking.`,
+  waist: `**How to Cinch the Waistline (TVA Internal Corset):**
+• **The Mistake:** Heavy weighted side-bends or endless crunches can thicken external obliques rather than tightening the deep abdominal wall.
+• **The Secret:** The **Transverse Abdominis (TVA)** acts like a natural internal corset, drawing the abdominal wall inward.
+• **Morning Vacuum Protocol:**
+  1. Perform first thing on waking with an empty stomach.
+  2. Exhale completely until your lungs are empty.
+  3. Pull your navel back toward your spine and slightly up under your ribcage.
+  4. Hold 15–30 seconds with shallow breaths for 3–4 rounds.
+• **Pair with:** Dead Bugs and Plank Hip Dips for controlled anti-extension core strength.`,
 
-  booty: `🍑 **Hourglass Gluteus Medius & Maximus Activation:**
-• **Upper Shelf & Side Hips (Glute Medius):** Fire Hydrants, Clamshells, and Curtsy Lunges create the coveted hourglass curvature from the waist down to the hips.
-• **Maximum Projection (Glute Maximus):** Glute Bridges, Single-Leg Thrusts, and Bulgarian Glute Squats.
-• **Mind-Muscle Connection Cue:**
-  1. In the Glute Bridge, drive 100% through your heels, not your toes.
-  2. At the top of every rep, do NOT arch your lower back. Tuck your pelvis (posterior pelvic tilt) and squeeze your glutes for a hard 2-second hold.
-  3. Flare your knees outward ~30° against resistance to immediately recruit the side glutes.`,
+  booty: `**Hourglass Gluteus Medius & Maximus Activation:**
+• **Side Hip Curve (Glute Medius):** Fire Hydrants, Side-Lying Clamshells, and Curtsy Lunges build the upper-outer hip shelf.
+• **Projection & Lift (Glute Maximus):** Glute Bridges, Single-Leg Thrusts, and Glute-Biased Bulgarian Split Squats.
+• **Mind-Muscle Cues:**
+  1. Drive through your heels on every Glute Bridge, never your toes.
+  2. Tuck your pelvis slightly at the top instead of arching your lower back, and pause for a 2-second squeeze.
+  3. Keep knees tracking slightly outward to engage the side glutes.`,
 
-  posture: `🦢 **Anti-Hunch Posture & Collarbone Alignment:**
-• **The "Desk Worker" Syndrome:** Forward head posture and rounded shoulders compress your ribcage, reduce lung capacity, and make your bustline droop while pushing your stomach forward.
-• **Spine Realignment Drills:**
-  1. **Prone Cobra:** Lying face-down, externally rotate your arms so thumbs point directly at the ceiling. Squeeze lower shoulder blades down and back. Hold 30s.
-  2. **Scapular Wall Slides:** Keep elbows, wrists, and lower back touching the wall. Slide upward without arching your spine.
-• **Result:** Elongated neck, prominent sculpted collarbones, and an instant 1–2 inch taller, poised presence.`,
+  posture: `**Anti-Hunch Posture & Collarbone Alignment:**
+• **Desk Posture Fix:** Rounded shoulders collapse the ribcage, flatten the décolletage line, and push the lower belly forward.
+• **Key Realignment Drills:**
+  1. **Prone Cobra:** Lie face-down, rotate thumbs toward the ceiling, draw shoulder blades down and back, and hold 25–30s.
+  2. **Scapular Wall Slides:** Keep lower back, ribs, and forearms flush to the wall as you glide arms upward.
+• **Result:** Taller stance, open collarbones, and cleaner overhead shoulder mechanics.`,
 
-  bust: `✨ **Natural Bustline Lift & Décolletage Toning:**
-• **The Biomechanics:** While breast tissue itself is glandular and adipose, the underlying **pectoralis major & minor** act as the biological foundation shelf.
-• **Targeting the Upper Chest Shelf:**
-  1. **Incline Push-Ups & Knee Push-Ups:** Target the clavicular head (upper chest), pulling the tissue upward and firming the décolletage.
-  2. **Floor Squeeze Flyes & Isometric Prayer Presses:** Continuous inner-chest tension tightens the center cleavage line without needing heavy dumbbells.
-• **Bonus:** Enhanced upper thoracic posture naturally pushes the chest proud and lifted.`,
+  bust: `**Natural Bustline Lift & Décolletage Toning:**
+• **The Biomechanics:** Strengthening the **upper pectoralis major** firms the muscular foundation beneath breast tissue.
+• **Targeted Movements:**
+  1. **Incline Push-Ups & Strict Knee Push-Ups:** Emphasize the upper clavicular chest fibers cleanly.
+  2. **Isometric Prayer Press & Floor Slider Flyes:** Continuous inner-chest tension without heavy dumbbells.
+• **Posture Bonus:** Pairing chest presses with Wall Slides opens the thoracic spine for natural lift.`,
 
-  pooch: `🛡️ **Fixing Lower Belly Pooch (Anterior Pelvic Tilt & Deep Core):**
-• **Why Skinny Girls Still Get a Pooch:** Often it is NOT body fat! It is **Anterior Pelvic Tilt (APT)**—weak glutes and tight hip flexors dump the pelvis forward, spilling abdominal organs outward.
-• **The 3-Step Fix:**
-  1. **Strengthen Glutes:** Fix pelvis angle with strict Glute Bridges.
-  2. **Dead Bug Anti-Extension:** Lie down, glue lower back to the floor so zero gap exists, and alternate limb extensions without arching.
-  3. **Release Tight Psoas:** Daily low-lunge hip flexor stretches to allow the pelvis to return to neutral.`,
+  pooch: `**Fixing Lower Belly Pooch (Anterior Pelvic Tilt & Deep Core):**
+• **Why It Happens:** Often it is **Anterior Pelvic Tilt**—weak glutes and tight hip flexors tilt the pelvis forward, pushing the lower abdomen outward.
+• **3-Step Correction:**
+  1. **Activate Glutes:** Build posterior pelvic stability with strict Glute Bridges.
+  2. **Dead Bug Anti-Extension:** Glue your lower back flat to the mat while extending opposite limbs slowly.
+  3. **Down-Dog to Cobra Flow:** Decompress tight hip flexors and lower-back tension.`,
 
-  cycle: `🌸 **Cycle-Synced Training & Hormonal Fueling:**
-• **Follicular Phase (Days 1–14):** Estrogen rises. Energy, insulin sensitivity, and strength peak! Perfect window to push hard on HIIT, Glute Ladders, and metabolic sessions.
-• **Luteal Phase (Days 15–28):** Progesterone rises. Resting metabolic rate increases by 100–200 kcal, but joint laxity and core temperature increase. Focus on TVA vacuums, posture flows, lower-impact sculpts, and complex carbohydrates with magnesium to beat cravings.
-• **Hydration & Bloat Flush:** Drink 2.5L water with electrolytes. Potassium-rich foods (coconut water, spinach, bananas) rapidly flush luteal water retention.`,
+  cycle: `**Cycle-Synced Training & Hormonal Fueling:**
+• **Follicular Phase (Days 1–14):** Rising estrogen supports peak strength, recovery, and insulin sensitivity—ideal for push-up progressions and glute ladders.
+• **Luteal Phase (Days 15–28):** Progesterone raises resting energy expenditure by ~120 kcal/day. Favor controlled sculpt tempo, TVA vacuums, posture flows, magnesium-rich foods, and +0.25L extra water.
+• **Use the Fuel Tab:** Dial in your exact calories, protein, carbs, healthy fats, and hydration with the interactive calculator.`,
 
-  pushup: `💪 **Push-Up Mastery Blueprint for Women:**
-• **Why Women MUST Do Push-Ups:**
-  1. Tones the back of the arms (triceps) to eliminate arm flab without bulky weights.
-  2. Firms and elevates the upper pectoral shelf, providing a natural bustline lift.
-  3. Demands intense anti-extension core bracing, flattening the lower stomach.
-• **The 5-Stage Progression to Your First Floor Rep:**
-  1. **Wall Push-Ups (3×15):** Learn the 45-degree elbow tuck (arrow shape, NOT flared 90° T-shape).
-  2. **Incline Bench Push-Ups (3×12):** Gradually lower the incline surface as your strength increases.
-  3. **Strict Knee Push-Ups (3×10):** Hips tucked, glutes squeezed, full chest to deck.
-  4. **5-Second Slow Negatives (3×5):** Start in full high plank from toes, fight gravity for 5 full seconds on the way down, drop to knees to push back up.
-  5. **First Strict Floor Push-Up:** Lock your thighs, press through the palms, and explode up in one rigid piece!`
+  pushup: `**Push-Up Mastery Blueprint for Women:**
+• **Why Push-Ups Deliver:**
+  1. Tones the triceps (back of the arms) cleanly.
+  2. Strengthens the upper chest and shoulder caps.
+  3. Builds anti-extension core bracing across the entire torso.
+• **5-Stage Progression:**
+  1. **Wall Push-Ups (3×15):** Lock elbows at a 45-degree arrow angle, never flared wide.
+  2. **Incline Bench Push-Ups (3×12):** Gradually lower surface height.
+  3. **Strict Knee Push-Ups (3×10):** Squeeze glutes, keep a straight line from knees to crown.
+  4. **5-Second Slow Negatives (3×5):** Lower from toes with strict control.
+  5. **Strict Floor Push-Up:** Brace core, press evenly through palms.`
 };
 
+/**
+ * Safe React inline markdown renderer for **bold** and *italic* segments
+ * (zero raw asterisks, zero dangerouslySetInnerHTML).
+ */
+function renderInlineMarkdown(text) {
+  const parts = [];
+  const regex = /(\*\*[^*]+\*\*|\*[^*]+\*)/g;
+  let lastIndex = 0;
+  let match;
+  let keyIdx = 0;
+
+  while ((match = regex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(text.slice(lastIndex, match.index));
+    }
+    const token = match[0];
+    if (token.startsWith("**") && token.endsWith("**")) {
+      parts.push(
+        <strong key={`b_${keyIdx++}`} style={{ fontWeight: 700, color: "#ffffff" }}>
+          {token.slice(2, -2)}
+        </strong>
+      );
+    } else if (token.startsWith("*") && token.endsWith("*")) {
+      parts.push(
+        <em key={`i_${keyIdx++}`} style={{ fontStyle: "italic" }}>
+          {token.slice(1, -1)}
+        </em>
+      );
+    }
+    lastIndex = regex.lastIndex;
+  }
+
+  if (lastIndex < text.length) {
+    parts.push(text.slice(lastIndex));
+  }
+  return parts;
+}
+
+function renderMessageContent(text) {
+  const lines = String(text || "").split("\n");
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+      {lines.map((line, i) => {
+        const trimmed = line.trim();
+        if (!trimmed) return <div key={i} style={{ height: "4px" }} />;
+
+        if (trimmed.startsWith("• ")) {
+          return (
+            <div key={i} style={{ display: "flex", gap: "7px", paddingLeft: "2px" }}>
+              <span style={{ color: "var(--acc)", fontWeight: 800, flexShrink: 0 }}>•</span>
+              <span>{renderInlineMarkdown(trimmed.slice(2))}</span>
+            </div>
+          );
+        }
+
+        const numMatch = trimmed.match(/^(\d+\.)\s+(.*)$/);
+        if (numMatch) {
+          return (
+            <div key={i} style={{ display: "flex", gap: "7px", paddingLeft: "10px" }}>
+              <span className="mono-num" style={{ color: "var(--acc)", fontWeight: 700, flexShrink: 0 }}>
+                {numMatch[1]}
+              </span>
+              <span>{renderInlineMarkdown(numMatch[2])}</span>
+            </div>
+          );
+        }
+
+        return <div key={i}>{renderInlineMarkdown(trimmed)}</div>;
+      })}
+    </div>
+  );
+}
+
 export default function CoachAssistant() {
-  const { user, openAuthModal } = useAuth();
+  const { activeSession } = useFitness();
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState([
     {
       role: "coach",
-      text: "Hello goddess! ✨ I'm **Coach HER**, your personal feminine biomechanics & aesthetics guide. Whether you want to cinch your waist, lift your glutes, firm your bustline, or align your posture, ask me anything!"
+      text: `Hi! I'm **Coach HER**, your feminine biomechanics and training guide. Ask me about **waist cinching**, **glute activation**, **push-up progressions**, **posture**, or **cycle-synced nutrition**.`
     }
   ]);
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
-  const chatEndRef = useRef(null);
+  const messagesContainerRef = useRef(null);
+
+  // Scroll only inside the chat container (never scrolls the outer viewport)
+  useEffect(() => {
+    if (isOpen && messagesContainerRef.current) {
+      messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
+    }
+  }, [messages, isTyping, isOpen]);
 
   useEffect(() => {
-    if (isOpen) {
-      chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-    }
-  }, [messages, isOpen]);
+    if (!isOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setIsOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen]);
+
+  // Hide CoachAssistant completely while WorkoutPlayer is active
+  if (activeSession) return null;
 
   const quickPrompts = [
-    { label: "💪 Push-Up Mastery", query: "How do women build push-up strength?" },
-    { label: "⏳ Cinch Waistline", query: "How to cinch waistline with stomach vacuum?" },
-    { label: "🍑 Hourglass Glutes", query: "Best exercises for side hips and glute lift?" },
-    { label: "🦢 Anti-Hunch Posture", query: "Fix forward shoulders and posture" },
-    { label: "✨ Décolletage Lift", query: "How to firm and lift bustline?" },
-    { label: "🛡️ Lower Belly Pooch", query: "Fix lower belly pooch and pelvic tilt" },
-    { label: "🌸 Cycle Fueling", query: "How to cycle sync my workouts and nutrition?" }
+    { label: "Push-Up Mastery", query: "How do women build push-up strength?" },
+    { label: "Cinch Waistline", query: "How to cinch waistline with stomach vacuum?" },
+    { label: "Hourglass Glutes", query: "Best exercises for side hips and glute lift?" },
+    { label: "Fix Posture", query: "Fix forward shoulders and posture" },
+    { label: "Bustline Lift", query: "How to firm and lift bustline?" },
+    { label: "Lower Belly Pooch", query: "Fix lower belly pooch and pelvic tilt" },
+    { label: "Cycle Fueling", query: "How to cycle sync my workouts and nutrition?" }
   ];
 
   const handleSend = (textToSend) => {
-    if (!user) {
-      openAuthModal("Sign in or create a free account to consult Coach HER on feminine biomechanics and aesthetics.", "signup");
-      return;
-    }
     const query = (textToSend || input).trim();
     if (!query) return;
 
@@ -114,7 +194,7 @@ export default function CoachAssistant() {
         reply = HER_KNOWLEDGE.pushup;
       } else if (q.includes("waist") || q.includes("tummy") || q.includes("vacuum") || q.includes("stomach") || q.includes("corset")) {
         reply = HER_KNOWLEDGE.waist;
-      } else if (q.includes("glute") || q.includes("booty") || q.includes("hip") || q.includes("ass") || q.includes("hourglass")) {
+      } else if (q.includes("glute") || q.includes("booty") || q.includes("hip") || q.includes("hourglass")) {
         reply = HER_KNOWLEDGE.booty;
       } else if (q.includes("posture") || q.includes("hunch") || q.includes("back") || q.includes("spine") || q.includes("neck")) {
         reply = HER_KNOWLEDGE.posture;
@@ -124,45 +204,40 @@ export default function CoachAssistant() {
         reply = HER_KNOWLEDGE.pooch;
       } else if (q.includes("cycle") || q.includes("period") || q.includes("hormone") || q.includes("fuel") || q.includes("food") || q.includes("protein")) {
         reply = HER_KNOWLEDGE.cycle;
-      } else if (q.includes("routine") || q.includes("program") || q.includes("plan")) {
-        reply = `🗓️ **Recommended FORGE HER Programs:**
-• **Goddess Push-Up & Upper Sculpt:** 4-week upper body & push-up volume roadmap.
-• **Snatched & Sculpted 30:** 4-week deep core & glute foundation.
-• **Hourglass Booty & Posture:** 6-week progressive volume focused on glute medius and thoracic spine alignment.
-• **Total Body Goddess Recomp:** 6-week full silhouette overhaul combining waist cinching, upper bustline tone, and metabolic burn.
-✨ Check out the **Programs** tab to begin your journey!`;
+      } else if (q.includes("routine") || q.includes("program") || q.includes("plan") || q.includes("workout")) {
+        const progLines = PROGRAMS.map((p) => `• **${p.n}** (${p.wks}): ${p.focus}`).join("\n");
+        reply = `**FORGE HER Structured Programs (${PROGRAMS.length} Plans · ${WORKOUTS.length} Guided Workouts):**\n${progLines}\nExplore the **Programs** tab to start right away or build a custom routine from all **${EXDB.length} movements**.`;
       } else {
-        reply = `✨ **Coach HER Advice:**
-Every feminine transformation is built on **TVA engagement (internal corset)**, **targeted glute activation (hip shelf)**, and **thoracic spine alignment (poise)**.
-Try asking me about:
+        reply = `**Coach HER Guidance:**
+ForgeHer combines **${EXDB.length} biomechanical movements**, **${SKILLS.length} progressive sculpt ladders**, and **${PROGRAMS.length} structured programs** built around TVA core control, glute medius shaping, and upright posture.
+Try asking about:
 • "How to do stomach vacuums for a smaller waist"
-• "Gluteus medius exercises for hourglass curves"
-• "Lifting the bustline naturally"
-• "Cycle-synced nutrition for fat loss"`;
+• "Best exercises for side hips and glute lift"
+• "How to build push-up strength"
+• "Cycle-synced nutrition and macros"`;
       }
 
       setMessages((prev) => [...prev, { role: "coach", text: reply }]);
       setIsTyping(false);
       haptics.success();
-    }, 600);
+    }, 350);
   };
 
   return (
     <>
-      {/* Floating Coach Launcher Bubble */}
+      {/* Floating Coach Launcher (compact circular FAB on mobile via globals.css) */}
       <button
+        type="button"
         className="coach-launcher-btn"
         onClick={() => {
           haptics.light();
-          if (!user) {
-            openAuthModal("Sign in or create a free account to consult Coach HER on feminine biomechanics and aesthetics.", "signup");
-            return;
-          }
-          setIsOpen(!isOpen);
+          setIsOpen((prev) => !prev);
         }}
         aria-label="Open Coach HER"
       >
-        <span className="coach-icon">✨</span>
+        <svg className="coach-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+        </svg>
         <span className="coach-label">Coach HER</span>
       </button>
 
@@ -170,21 +245,20 @@ Try asking me about:
       {isOpen && (
         <div
           className="ov show"
-          style={{ zIndex: 1200 }}
+          style={{ zIndex: 1200, alignItems: "flex-end", padding: "12px" }}
           onClick={() => setIsOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Coach HER Chat"
         >
           <div
             className="sheet"
             style={{
               maxWidth: "480px",
-              height: "82vh",
+              height: "min(82vh, 660px)",
               display: "flex",
               flexDirection: "column",
-              background: "linear-gradient(180deg, #181119 0%, #0d0f12 100%)",
-              border: "1.5px solid rgba(255, 112, 166, 0.4)",
-              borderRadius: "20px 20px 0 0",
-              boxShadow: "0 -8px 40px rgba(255, 112, 166, 0.2)",
-              padding: "16px 18px",
+              padding: "16px",
               overflow: "hidden"
             }}
             onClick={(e) => e.stopPropagation()}
@@ -195,38 +269,23 @@ Try asking me about:
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
-                borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
+                borderBottom: "1px solid var(--ln)",
                 paddingBottom: "12px"
               }}
             >
-              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                <div
-                  style={{
-                    width: "38px",
-                    height: "38px",
-                    borderRadius: "50%",
-                    background: "linear-gradient(135deg, #ff70a6 0%, #ffd166 100%)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: "20px"
-                  }}
-                >
-                  🌸
-                </div>
-                <div>
-                  <b style={{ fontSize: "16px", color: "#fff", display: "block" }}>
-                    Coach HER <span style={{ fontSize: "11px", color: "var(--acc)" }}>AI BIOMECHANICS</span>
-                  </b>
-                  <span style={{ fontSize: "11px", color: "var(--mut)" }}>
-                    Feminine Aesthetics & Biomechanics
-                  </span>
-                </div>
+              <div>
+                <b style={{ fontSize: "16px", color: "var(--tx)", display: "block" }}>
+                  Coach HER
+                </b>
+                <span style={{ fontSize: "11.5px", color: "var(--mut)" }}>
+                  Feminine Biomechanics & Aesthetics Guide
+                </span>
               </div>
               <button
+                type="button"
                 className="xbtn"
                 onClick={() => setIsOpen(false)}
-                style={{ fontSize: "20px" }}
+                aria-label="Close Coach HER"
               >
                 ✕
               </button>
@@ -236,24 +295,27 @@ Try asking me about:
             <div
               style={{
                 display: "flex",
-                gap: "8px",
+                gap: "6px",
                 overflowX: "auto",
-                padding: "12px 0 8px",
-                scrollbarWidth: "none"
+                padding: "10px 0 8px",
+                scrollbarWidth: "none",
+                flexShrink: 0
               }}
             >
               {quickPrompts.map((p, i) => (
                 <button
                   key={i}
-                  className="pill"
+                  type="button"
                   style={{
                     whiteSpace: "nowrap",
-                    cursor: "pointer",
-                    background: "rgba(255, 112, 166, 0.08)",
-                    borderColor: "rgba(255, 112, 166, 0.3)",
+                    fontSize: "12px",
+                    fontWeight: 600,
+                    padding: "6px 12px",
+                    borderRadius: "999px",
+                    background: "rgba(244, 108, 162, 0.09)",
+                    border: "1px solid rgba(244, 108, 162, 0.3)",
                     color: "var(--tx)",
-                    fontSize: "11.5px",
-                    padding: "5px 10px"
+                    flexShrink: 0
                   }}
                   onClick={() => handleSend(p.query)}
                 >
@@ -262,15 +324,16 @@ Try asking me about:
               ))}
             </div>
 
-            {/* Chat Messages */}
+            {/* Scrollable Messages Area */}
             <div
+              ref={messagesContainerRef}
               style={{
                 flex: 1,
                 overflowY: "auto",
-                padding: "8px 0",
+                padding: "8px 2px",
                 display: "flex",
                 flexDirection: "column",
-                gap: "12px"
+                gap: "10px"
               }}
             >
               {messages.map((m, idx) => (
@@ -281,25 +344,21 @@ Try asking me about:
                     maxWidth: "88%",
                     background:
                       m.role === "user"
-                        ? "linear-gradient(135deg, #ff70a6 0%, #ff85a1 100%)"
+                        ? "linear-gradient(135deg, var(--acc) 0%, var(--acc2) 100%)"
                         : "rgba(255, 255, 255, 0.04)",
-                    color: m.role === "user" ? "#0d0f12" : "#f1f1f1",
-                    border:
-                      m.role === "user"
-                        ? "none"
-                        : "1px solid rgba(255, 112, 166, 0.2)",
+                    color: m.role === "user" ? "#0c0a0f" : "var(--tx-dim)",
+                    border: m.role === "user" ? "none" : "1px solid var(--ln)",
                     borderRadius:
                       m.role === "user"
-                        ? "16px 16px 2px 16px"
-                        : "16px 16px 16px 2px",
-                    padding: "12px 14px",
-                    fontSize: "13.5px",
-                    lineHeight: "1.5",
-                    fontWeight: m.role === "user" ? "700" : "normal",
-                    whiteSpace: "pre-wrap"
+                        ? "14px 14px 3px 14px"
+                        : "14px 14px 14px 3px",
+                    padding: "11px 13px",
+                    fontSize: "13px",
+                    lineHeight: 1.5,
+                    fontWeight: m.role === "user" ? 700 : 400
                   }}
                 >
-                  {m.text}
+                  {m.role === "user" ? m.text : renderMessageContent(m.text)}
                 </div>
               ))}
 
@@ -308,59 +367,44 @@ Try asking me about:
                   style={{
                     alignSelf: "flex-start",
                     background: "rgba(255, 255, 255, 0.04)",
-                    border: "1px solid rgba(255, 112, 166, 0.2)",
-                    borderRadius: "16px 16px 16px 2px",
-                    padding: "10px 14px",
+                    border: "1px solid var(--ln)",
+                    borderRadius: "14px 14px 14px 3px",
+                    padding: "9px 13px",
                     fontSize: "12px",
                     color: "var(--mut)"
                   }}
                 >
-                  Coach HER is typing... ✨
+                  Coach HER is typing...
                 </div>
               )}
-              <div ref={chatEndRef} />
             </div>
 
-            {/* Message Input Box */}
-            <div
+            {/* Input Form */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSend();
+              }}
               style={{
                 display: "flex",
                 gap: "8px",
-                borderTop: "1px solid rgba(255, 255, 255, 0.08)",
-                paddingTop: "10px"
+                borderTop: "1px solid var(--ln)",
+                paddingTop: "10px",
+                flexShrink: 0
               }}
             >
               <input
                 type="text"
-                placeholder="Ask about waist, glutes, posture..."
+                className="inp"
+                placeholder="Ask about waist, glutes, push-ups, cycle..."
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleSend()}
-                style={{
-                  flex: 1,
-                  background: "rgba(0, 0, 0, 0.3)",
-                  border: "1px solid var(--ln)",
-                  borderRadius: "12px",
-                  padding: "10px 14px",
-                  color: "#fff",
-                  fontSize: "13.5px",
-                  outline: "none"
-                }}
+                style={{ flex: 1, minWidth: 0 }}
               />
-              <button
-                className="btn"
-                onClick={() => handleSend()}
-                style={{
-                  padding: "10px 16px",
-                  background: "linear-gradient(135deg, #ff70a6 0%, #ff85a1 100%)",
-                  color: "#0d0f12",
-                  fontWeight: "800",
-                  borderRadius: "12px"
-                }}
-              >
+              <button type="submit" className="btn sm" style={{ flexShrink: 0 }}>
                 Send
               </button>
-            </div>
+            </form>
           </div>
         </div>
       )}

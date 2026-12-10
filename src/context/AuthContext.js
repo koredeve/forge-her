@@ -1,9 +1,9 @@
 "use client";
-import React, { createContext, useContext, useEffect, useState } from "react";
-import { 
-  onAuthStateChanged, 
-  signInWithEmailAndPassword, 
-  createUserWithEmailAndPassword, 
+import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
+import {
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
   signOut,
   GoogleAuthProvider,
   signInWithPopup,
@@ -39,10 +39,17 @@ export function AuthProvider({ children }) {
   const [trialClaimed, setTrialClaimed] = useState(false);
 
   // Global Modals State
-  const [authModalState, setAuthModalState] = useState({ isOpen: false, subtitle: "", defaultMode: "signin" });
-  const [proModalState, setProModalState] = useState({ isOpen: false, featureName: "" });
+  const [authModalState, setAuthModalState] = useState({
+    isOpen: false,
+    subtitle: "",
+    defaultMode: "signin"
+  });
+  const [proModalState, setProModalState] = useState({
+    isOpen: false,
+    featureName: ""
+  });
 
-  const handleUserSession = async (currentUser) => {
+  const handleUserSession = useCallback(async (currentUser) => {
     if (!currentUser) {
       setUser(null);
       setIsPro(false);
@@ -67,7 +74,7 @@ export function AuthProvider({ children }) {
     }
 
     try {
-      // 1. Check if user has an active time-limited or permanent pass in pro_passes
+      // 1. Check active time-limited or permanent pass in her_passes
       let passValid = false;
       const passId = emailLower.replace(/[^a-z0-9_.-]/g, "_");
       const passRef = doc(db, PASSES_COLLECTION, passId);
@@ -77,7 +84,6 @@ export function AuthProvider({ children }) {
         const pData = passSnap.data();
         if (pData.active !== false) {
           if (!pData.expiresAt) {
-            // Permanent pass
             passValid = true;
             setProPassInfo({ ...pData, valid: true, permanent: true });
           } else {
@@ -94,9 +100,10 @@ export function AuthProvider({ children }) {
         }
       }
 
-      // 2. Check user's own document
+      // 2. Check user's document (never auto-upgrade via client bypass)
       const userRef = doc(db, USERS_COLLECTION, currentUser.uid);
       const docSnap = await getDoc(userRef).catch(() => null);
+
       if (docSnap && docSnap.exists()) {
         const data = docSnap.data();
         if (data.trialClaimed) {
@@ -104,11 +111,8 @@ export function AuthProvider({ children }) {
         }
         const hasPro = isVip || userIsAdmin || passValid || data.plan === "pro";
         setIsPro(hasPro);
-        if ((isVip || userIsAdmin || passValid) && data.plan !== "pro") {
-          await setDoc(userRef, { plan: "pro" }, { merge: true }).catch(() => {});
-        }
       } else {
-        // BRAND NEW ATHLETE SIGNUP: Automatically grant full 7-Day PRO Free Trial!
+        // Brand new athlete signup: grant a time-limited 7-Day Free Trial pass
         const trialExpires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
         const trialPass = {
           id: passId,
@@ -123,32 +127,34 @@ export function AuthProvider({ children }) {
         };
 
         await setDoc(passRef, trialPass).catch(() => {});
-        await setDoc(userRef, {
-          email: currentUser.email,
-          createdAt: new Date().toISOString(),
-          plan: "pro",
-          trialClaimed: true,
-          trialClaimedAt: new Date().toISOString()
-        }, { merge: true }).catch(() => {});
+        await setDoc(
+          userRef,
+          {
+            email: currentUser.email,
+            createdAt: new Date().toISOString(),
+            plan: "trial",
+            trialClaimed: true,
+            trialClaimedAt: new Date().toISOString()
+          },
+          { merge: true }
+        ).catch(() => {});
 
         setTrialClaimed(true);
         setIsPro(true);
         setProPassInfo({ ...trialPass, valid: true, remainingMs: 7 * 24 * 60 * 60 * 1000 });
       }
-    } catch (e) {
+    } catch {
       if (isVip || userIsAdmin) setIsPro(true);
     }
-  };
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
 
-    // Process redirect sign-in results from mobile Google login
     getRedirectResult(auth)
       .then((result) => {
         if (!isMounted) return;
         if (result?.user) {
-          console.log("Google redirect sign-in successful:", result.user.email);
           handleUserSession(result.user);
           if (typeof window !== "undefined") {
             const returnUrl = sessionStorage.getItem("forge_return_url");
@@ -159,15 +165,13 @@ export function AuthProvider({ children }) {
           }
         }
       })
-      .catch((err) => {
-        console.error("Redirect sign-in error:", err);
-      });
+      .catch(() => {});
 
     const timer = setTimeout(() => {
       if (isMounted) setLoading(false);
-    }, 1500);
+    }, 1200);
 
-    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       if (!isMounted) return;
       clearTimeout(timer);
       handleUserSession(currentUser);
@@ -185,26 +189,20 @@ export function AuthProvider({ children }) {
       clearTimeout(timer);
       unsubscribe();
     };
-  }, []);
+  }, [handleUserSession]);
 
-  const signup = (email, password) => {
-    return createUserWithEmailAndPassword(auth, email, password);
-  };
+  const signup = (email, password) => createUserWithEmailAndPassword(auth, email, password);
 
-  const login = (email, password) => {
-    return signInWithEmailAndPassword(auth, email, password);
-  };
+  const login = (email, password) => signInWithEmailAndPassword(auth, email, password);
 
   const loginWithGoogle = async () => {
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
 
-    // Store return URL so user isn't dumped to home page after authenticating
     if (typeof window !== "undefined") {
       sessionStorage.setItem("forge_return_url", window.location.pathname + window.location.search);
     }
 
-    // Try in-place popup first (works across modern iOS/Android without redirecting away from current page)
     try {
       const res = await signInWithPopup(auth, provider);
       if (res?.user) {
@@ -212,7 +210,6 @@ export function AuthProvider({ children }) {
       }
       return res;
     } catch (popupError) {
-      console.warn("Popup blocked or closed, falling back to redirect:", popupError.code);
       if (
         popupError.code === "auth/popup-blocked" ||
         popupError.code === "auth/popup-closed-by-user" ||
@@ -232,14 +229,30 @@ export function AuthProvider({ children }) {
     return signOut(auth);
   };
 
-  // Self-service 7-Day Free Trial for new athletes
+  const openAuthModal = (subtitle = "", defaultMode = "signin") => {
+    setAuthModalState({ isOpen: true, subtitle, defaultMode });
+  };
+
+  const closeAuthModal = () => {
+    setAuthModalState((prev) => ({ ...prev, isOpen: false }));
+  };
+
+  const openProModal = (featureName = "") => {
+    setProModalState({ isOpen: true, featureName });
+  };
+
+  const closeProModal = () => {
+    setProModalState((prev) => ({ ...prev, isOpen: false }));
+  };
+
+  // Self-service 7-Day Free Trial (time-bounded, one-time per account)
   const claimFreeTrial = async () => {
     if (!user) {
-      openAuthModal("Sign up to activate your 7-day free trial!", "signup");
-      return;
+      openAuthModal("Sign up to activate your 7-day free trial.", "signup");
+      return null;
     }
     if (trialClaimed) {
-      throw new Error("You have already claimed your 7-Day Free Trial.");
+      throw new Error("You have already claimed your 7-Day Free Trial on this account.");
     }
     const cleanEmail = (user.email || "").toLowerCase().trim();
     if (!cleanEmail) {
@@ -259,17 +272,21 @@ export function AuthProvider({ children }) {
       expiresAt,
       grantedAt: new Date().toISOString(),
       grantedBy: "system_trial",
-      note: "Automatic 7-Day Free Trial",
+      note: "Self-service 7-Day Free Trial",
       active: true
     };
 
     await setDoc(passRef, passDoc);
     const userRef = doc(db, USERS_COLLECTION, user.uid);
-    await setDoc(userRef, {
-      plan: "pro",
-      trialClaimed: true,
-      trialClaimedAt: new Date().toISOString()
-    }, { merge: true });
+    await setDoc(
+      userRef,
+      {
+        plan: "trial",
+        trialClaimed: true,
+        trialClaimedAt: new Date().toISOString()
+      },
+      { merge: true }
+    );
 
     setTrialClaimed(true);
     setIsPro(true);
@@ -277,34 +294,10 @@ export function AuthProvider({ children }) {
     return passDoc;
   };
 
-  const setProPlan = async (status = true) => {
-    setIsPro(status);
-    if (user) {
-      const userRef = doc(db, USERS_COLLECTION, user.uid);
-      await setDoc(userRef, { plan: status ? "pro" : "free" }, { merge: true }).catch(() => {});
-    }
-  };
-
-  const openAuthModal = (subtitle = "", defaultMode = "signin") => {
-    setAuthModalState({ isOpen: true, subtitle, defaultMode });
-  };
-
-  const closeAuthModal = () => {
-    setAuthModalState((prev) => ({ ...prev, isOpen: false }));
-  };
-
-  const openProModal = (featureName = "") => {
-    setProModalState({ isOpen: true, featureName });
-  };
-
-  const closeProModal = () => {
-    setProModalState((prev) => ({ ...prev, isOpen: false }));
-  };
-
-  // Grant a time-limited or permanent PRO pass by email (Admin only)
+  // Admin-only PRO pass management
   const grantProPass = async (recipientEmail, duration = "1week", note = "") => {
     if (!isAdmin && !VIP_PRO_EMAILS.includes((user?.email || "").toLowerCase())) {
-      throw new Error("Unauthorized: Only creator/admin can grant PRO passes.");
+      throw new Error("Unauthorized: Only admin accounts can grant PRO passes.");
     }
     const cleanEmail = recipientEmail.toLowerCase().trim();
     if (!cleanEmail || !cleanEmail.includes("@")) {
@@ -323,6 +316,12 @@ export function AuthProvider({ children }) {
     } else if (duration === "1month") {
       expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
       durationLabel = "1 Month (30 Days)";
+    } else if (duration === "3months") {
+      expiresAt = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString();
+      durationLabel = "3 Months (90 Days)";
+    } else if (duration === "1year") {
+      expiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
+      durationLabel = "1 Year (365 Days)";
     }
 
     const passId = cleanEmail.replace(/[^a-z0-9_.-]/g, "_");
@@ -344,16 +343,14 @@ export function AuthProvider({ children }) {
     return passDoc;
   };
 
-  // Revoke an active PRO pass (Admin only)
   const revokeProPass = async (passId) => {
     if (!isAdmin && !VIP_PRO_EMAILS.includes((user?.email || "").toLowerCase())) {
-      throw new Error("Unauthorized: Only creator/admin can revoke PRO passes.");
+      throw new Error("Unauthorized: Only admin accounts can revoke PRO passes.");
     }
     const passRef = doc(db, PASSES_COLLECTION, passId);
     await updateDoc(passRef, { active: false, revokedAt: new Date().toISOString() });
   };
 
-  // Fetch all granted passes for the Admin Dashboard
   const fetchProPasses = async () => {
     if (!isAdmin && !VIP_PRO_EMAILS.includes((user?.email || "").toLowerCase())) {
       return [];
@@ -366,8 +363,7 @@ export function AuthProvider({ children }) {
         list.push({ id: d.id, ...d.data() });
       });
       return list.sort((a, b) => new Date(b.grantedAt || 0) - new Date(a.grantedAt || 0));
-    } catch (e) {
-      console.warn("fetchProPasses error:", e);
+    } catch {
       return [];
     }
   };
@@ -380,7 +376,6 @@ export function AuthProvider({ children }) {
         isPro,
         isAdmin,
         proPassInfo,
-        setProPlan,
         login,
         signup,
         loginWithGoogle,

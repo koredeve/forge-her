@@ -1,8 +1,8 @@
 "use client";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useFitness } from "@/context/FitnessContext";
-import { SKILLS, TESTS, CATS } from "@/data/db";
+import { SKILLS, TESTS } from "@/data/db";
 import AuthGate from "@/components/AuthGate";
 import FlexCardModal from "@/components/FlexCardModal";
 import Link from "next/link";
@@ -30,12 +30,12 @@ export default function ProfilePage() {
   const [grantNote, setGrantNote] = useState("");
   const [isGranting, setIsGranting] = useState(false);
 
-  // Admin Pass List State
+  // Admin Pass List & Inline Two-Step Revoke State (no browser confirm)
   const [passes, setPasses] = useState([]);
   const [loadingPasses, setLoadingPasses] = useState(false);
+  const [confirmRevokeId, setConfirmRevokeId] = useState(null);
 
-  // Load passes if admin
-  const loadPasses = async () => {
+  const loadPasses = useCallback(async () => {
     if (!isAdmin) return;
     setLoadingPasses(true);
     try {
@@ -46,13 +46,20 @@ export default function ProfilePage() {
     } finally {
       setLoadingPasses(false);
     }
-  };
+  }, [isAdmin, fetchProPasses]);
 
   useEffect(() => {
-    if (isAdmin) {
-      loadPasses();
-    }
-  }, [isAdmin]);
+    if (!isAdmin) return;
+    let active = true;
+    fetchProPasses()
+      .then((list) => {
+        if (active) setPasses(list);
+      })
+      .catch((e) => console.error(e));
+    return () => {
+      active = false;
+    };
+  }, [isAdmin, fetchProPasses]);
 
   const handleGrant = async (e) => {
     e.preventDefault();
@@ -63,36 +70,34 @@ export default function ProfilePage() {
     setIsGranting(true);
     try {
       await grantProPass(grantEmail, grantDuration, grantNote);
-      showToast(`PRO pass granted to ${grantEmail}! ⚡`);
+      showToast(`PRO pass granted to ${grantEmail}.`);
       setGrantEmail("");
       setGrantNote("");
       await loadPasses();
     } catch (err) {
-      showToast(err.message || "Failed to grant pass");
+      showToast(err.message || "Failed to grant pass.");
     } finally {
       setIsGranting(false);
     }
   };
 
   const handleRevoke = async (passId, email) => {
-    if (!confirm(`Revoke PRO access for ${email}?`)) return;
     try {
       await revokeProPass(passId);
-      showToast(`Access revoked for ${email}`);
+      showToast(`Access revoked for ${email}.`);
+      setConfirmRevokeId(null);
       await loadPasses();
-    } catch (err) {
-      showToast("Failed to revoke pass");
+    } catch {
+      showToast("Failed to revoke pass.");
     }
   };
 
-  // Metrics
   const streak = getStreak();
   const masteryPct = getSkillsPct();
-  const totalMins = logs.reduce((acc, s) => acc + (s.min || 0), 0);
+  const totalMins = logs.reduce((acc, s) => acc + (Number(s.min) || 0), 0);
   const hoursTrained = Math.floor(totalMins / 60);
   const minsRemaining = totalMins % 60;
 
-  // Milestone counters
   let totalLevels = 0;
   let conqueredCount = 0;
   SKILLS.forEach((s) => {
@@ -102,89 +107,75 @@ export default function ProfilePage() {
     });
   });
 
-  const displayName = user?.displayName || user?.email?.split("@")[0] || "Goddess";
+  const displayName = user?.displayName || user?.email?.split("@")[0] || "Athlete";
   const userInitial = displayName.charAt(0).toUpperCase();
   const memberSince = user?.metadata?.creationTime
     ? new Date(user.metadata.creationTime).toLocaleDateString("en-US", { month: "short", year: "numeric" })
     : "Recently";
 
+  const statusLabel = isAdmin
+    ? "Creator / Admin"
+    : proPassInfo?.valid
+    ? `Goddess Pass (${proPassInfo.durationLabel})`
+    : isPro
+    ? "Goddess PRO"
+    : "Free Athlete";
+
   return (
     <AuthGate
-      title="Goddess Profile"
-      subtitle="Sign in to view your sculpt progress, track unlocked ladders, and manage your account."
-      icon="🌸"
-      allowGuestPreview={false}
+      title="Your ForgeHer Profile"
+      subtitle="Sign in to sync your sculpt ladders, PR tests, and custom routines across all your devices."
     >
       <div className="vw active" id="v-profile">
-        {/* Profile Card */}
+        {/* Profile Header Card */}
         <div
           className="card"
           style={{
             marginBottom: "24px",
-            background: "linear-gradient(135deg, rgba(255, 112, 166, 0.12) 0%, rgba(18, 14, 18, 0.85) 100%)",
-            border: "1.5px solid rgba(255, 112, 166, 0.35)",
-            position: "relative",
-            overflow: "hidden",
+            background: "linear-gradient(135deg, rgba(244, 108, 162, 0.1) 0%, #141118 100%)",
             padding: "22px"
           }}
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "16px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap", minWidth: 0 }}>
               {user?.photoURL ? (
                 <img
                   src={user.photoURL}
                   alt={displayName}
-                  style={{ width: "72px", height: "72px", borderRadius: "50%", border: "2px solid var(--acc)", objectFit: "cover" }}
+                  style={{ width: "68px", height: "68px", borderRadius: "50%", border: "2px solid var(--acc)", objectFit: "cover" }}
                 />
               ) : (
                 <div
                   style={{
-                    width: "72px",
-                    height: "72px",
+                    width: "68px",
+                    height: "68px",
                     borderRadius: "50%",
-                    background: "linear-gradient(135deg, #ff70a6 0%, #ffd166 100%)",
+                    background: "linear-gradient(135deg, var(--acc) 0%, var(--acc-gold) 100%)",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    fontSize: "28px",
-                    fontWeight: "900",
-                    color: "#0d0f12",
-                    boxShadow: "0 0 24px rgba(255, 112, 166, 0.35)"
+                    fontSize: "26px",
+                    fontWeight: 800,
+                    color: "#0c0a0f",
+                    fontFamily: "var(--font-display)"
                   }}
                 >
                   {userInitial}
                 </div>
               )}
 
-              <div>
-                <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                  <h1 style={{ fontSize: "24px", margin: 0, fontWeight: "900", color: "#fff" }}>{displayName}</h1>
-                  {isAdmin ? (
-                    <span className="pill" style={{ borderColor: "#ffd166", color: "#ffd166", fontSize: "11px", fontWeight: "bold" }}>
-                      👑 CREATOR / ADMIN
-                    </span>
-                  ) : proPassInfo?.valid ? (
-                    <span className="pill" style={{ borderColor: "var(--acc)", color: "var(--acc)", fontSize: "11px", fontWeight: "bold" }}>
-                      🌸 GODDESS PASS ({proPassInfo.durationLabel})
-                    </span>
-                  ) : isPro ? (
-                    <span className="pill" style={{ borderColor: "var(--acc)", color: "var(--acc)", fontSize: "11px", fontWeight: "bold" }}>
-                      👑 GODDESS PRO
-                    </span>
-                  ) : (
-                    <span className="pill" style={{ borderColor: "var(--ln)", color: "var(--mut)", fontSize: "11px" }}>
-                      FREE ATHLETE
-                    </span>
-                  )}
-                </div>
-
-                <p className="mut sm" style={{ margin: "4px 0 0", fontSize: "13px" }}>
+              <div style={{ minWidth: 0 }}>
+                <span className="kicker-text">{statusLabel}</span>
+                <h1 style={{ fontSize: "24px", margin: "2px 0 0", color: "var(--tx)", wordBreak: "break-word" }}>
+                  {displayName}
+                </h1>
+                <p className="mut sm" style={{ margin: "4px 0 0", fontSize: "13px", wordBreak: "break-word" }}>
                   {user?.email} · Member since {memberSince}
                 </p>
 
                 {proPassInfo?.valid && !proPassInfo.permanent && proPassInfo.expiresAt && (
                   <p style={{ margin: "4px 0 0", fontSize: "12px", color: "var(--acc)" }}>
-                    ✓ Goddess access active until {new Date(proPassInfo.expiresAt).toLocaleDateString()}
+                    Active access until {new Date(proPassInfo.expiresAt).toLocaleDateString()}
                   </p>
                 )}
               </div>
@@ -193,90 +184,85 @@ export default function ProfilePage() {
             <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
               <button
                 className="btn gh sm"
-                style={{ fontSize: "12px", border: "1px solid var(--acc)", color: "var(--acc)", display: "flex", alignItems: "center", gap: "6px" }}
+                style={{ borderColor: "var(--acc)", color: "var(--acc)" }}
                 onClick={() => setShowFlexCard(true)}
               >
-                📸 <span>Share Flex Card</span>
+                Share Flex Card
               </button>
               {!isPro && !isAdmin && (
                 <button
                   className="btn sm"
-                  style={{ background: "linear-gradient(135deg, #ff70a6 0%, #ff85a1 100%)", color: "#0d0f12", fontWeight: "800", fontSize: "12px" }}
                   onClick={() => openProModal("All Sculpt Mastery Ladders")}
                 >
-                  🌸 Upgrade to PRO
+                  Explore PRO
                 </button>
               )}
-              <button
-                className="btn gh sm"
-                style={{ fontSize: "12px" }}
-                onClick={() => logout()}
-              >
+              <button className="btn gh sm" onClick={() => logout()}>
                 Sign Out
               </button>
             </div>
           </div>
         </div>
 
-        {/* Stats Dashboard */}
+        {/* Stats Strip */}
         <div className="sect" style={{ marginBottom: "14px" }}>
-          <h2>Sculpt Process & Biomechanics</h2>
-          <span className="mut">Real-time progress synced to cloud</span>
+          <h2>Cloud-Synced Metrics</h2>
+          <Link href="/progress" style={{ color: "var(--acc)", fontSize: "13px", fontWeight: 700 }}>
+            Open Full Progress Log →
+          </Link>
         </div>
 
         <div className="grid g4" style={{ marginBottom: "24px" }}>
-          <div className="card" style={{ textAlign: "center", padding: "18px", border: "1px solid var(--ln)" }}>
-            <div style={{ fontSize: "28px", marginBottom: "4px" }}>🔥</div>
-            <b style={{ fontSize: "24px", color: "var(--acc)", display: "block" }}>{streak}</b>
-            <span className="mut sm" style={{ fontSize: "12px" }}>Daily Streak</span>
+          <div className="card" style={{ padding: "16px" }}>
+            <span className="mut sm" style={{ fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.06em" }}>Daily Streak</span>
+            <b className="mono-num" style={{ fontSize: "24px", color: "var(--acc)", display: "block", marginTop: "4px" }}>{streak}</b>
           </div>
 
-          <div className="card" style={{ textAlign: "center", padding: "18px", border: "1px solid var(--ln)" }}>
-            <div style={{ fontSize: "28px", marginBottom: "4px" }}>🧘</div>
-            <b style={{ fontSize: "24px", color: "var(--tx)", display: "block" }}>{logs.length}</b>
-            <span className="mut sm" style={{ fontSize: "12px" }}>Sessions Completed</span>
+          <div className="card" style={{ padding: "16px" }}>
+            <span className="mut sm" style={{ fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.06em" }}>Sessions</span>
+            <b className="mono-num" style={{ fontSize: "24px", color: "var(--tx)", display: "block", marginTop: "4px" }}>{logs.length}</b>
           </div>
 
-          <div className="card" style={{ textAlign: "center", padding: "18px", border: "1px solid var(--ln)" }}>
-            <div style={{ fontSize: "28px", marginBottom: "4px" }}>⏱️</div>
-            <b style={{ fontSize: "24px", color: "var(--acc-warm)", display: "block" }}>
+          <div className="card" style={{ padding: "16px" }}>
+            <span className="mut sm" style={{ fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.06em" }}>Total Mat Time</span>
+            <b className="mono-num" style={{ fontSize: "24px", color: "var(--acc-warm)", display: "block", marginTop: "4px" }}>
               {hoursTrained > 0 ? `${hoursTrained}h ${minsRemaining}m` : `${minsRemaining}m`}
             </b>
-            <span className="mut sm" style={{ fontSize: "12px" }}>Total Mat Time</span>
           </div>
 
-          <div className="card" style={{ textAlign: "center", padding: "18px", border: "1px solid var(--ln)" }}>
-            <div style={{ fontSize: "28px", marginBottom: "4px" }}>🌸</div>
-            <b style={{ fontSize: "24px", color: "var(--ok)", display: "block" }}>{masteryPct}%</b>
-            <span className="mut sm" style={{ fontSize: "12px" }}>Sculpt Mastery</span>
+          <div className="card" style={{ padding: "16px" }}>
+            <span className="mut sm" style={{ fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.06em" }}>Sculpt Mastery</span>
+            <b className="mono-num" style={{ fontSize: "24px", color: "var(--ok)", display: "block", marginTop: "4px" }}>{masteryPct}%</b>
           </div>
         </div>
 
         {/* Milestones & PRs */}
         <div className="grid g2" style={{ marginBottom: "28px" }}>
           <div className="card" style={{ padding: "18px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-              <h3 style={{ margin: 0, fontSize: "16px" }}>🌸 Sculpt Milestones</h3>
-              <Link href="/sculpt" style={{ color: "var(--acc)", fontSize: "12px", textDecoration: "none", fontWeight: "bold" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
+              <h3 style={{ margin: 0, fontSize: "16px" }}>Sculpt Milestones ({SKILLS.length} Ladders)</h3>
+              <Link href="/sculpt" style={{ color: "var(--acc)", fontSize: "12.5px", fontWeight: 700 }}>
                 View Ladders →
               </Link>
             </div>
-            <p className="mut sm" style={{ fontSize: "13px", marginBottom: "14px" }}>
-              Progressive mastery ladder. You have conquered <b>{conqueredCount}</b> of <b>{totalLevels}</b> feminine standards.
+            <p className="mut sm" style={{ fontSize: "13px", marginBottom: "12px" }}>
+              Conquered <b className="mono-num">{conqueredCount}</b> of <b className="mono-num">{totalLevels}</b> standards.
             </p>
             <div className="pb" style={{ height: "8px", background: "rgba(255,255,255,0.06)", borderRadius: "99px", overflow: "hidden" }}>
-              <i style={{ width: `${masteryPct}%`, height: "100%", background: "linear-gradient(90deg, #ff70a6, #ff85a1)", display: "block" }}></i>
+              <i style={{ width: `${masteryPct}%`, height: "100%", background: "var(--acc)", display: "block" }} />
             </div>
-            <div style={{ marginTop: "16px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+            <div style={{ marginTop: "14px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "8px" }}>
               {SKILLS.map((s) => {
                 const uL = skills[s.id] || [];
                 const dC = uL.filter(Boolean).length;
                 return (
                   <div key={s.id} style={{ background: "rgba(255,255,255,0.03)", padding: "8px 10px", borderRadius: "8px", border: "1px solid var(--ln)" }}>
-                    <span style={{ fontSize: "12px", display: "flex", alignItems: "center", gap: "4px" }}>
-                      {s.icon} <b>{s.n.split("to")[0].split("&")[0].trim()}</b>
+                    <span style={{ fontSize: "12.5px", fontWeight: 700, display: "block", color: "var(--tx)" }}>
+                      {s.n.split("to")[0].split("&")[0].trim()}
                     </span>
-                    <span className="mut sm" style={{ fontSize: "11px" }}>Lv{dC} of {s.lv.length} unlocked</span>
+                    <span className="mono-num mut sm" style={{ fontSize: "11px" }}>
+                      Lv {dC} / {s.lv.length}
+                    </span>
                   </div>
                 );
               })}
@@ -284,18 +270,20 @@ export default function ProfilePage() {
           </div>
 
           <div className="card" style={{ padding: "18px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-              <h3 style={{ margin: 0, fontSize: "16px" }}>🏆 Personal Records</h3>
-              <span className="mut sm" style={{ fontSize: "12px" }}>Form Max Tests</span>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
+              <h3 style={{ margin: 0, fontSize: "16px" }}>Personal Records ({TESTS.length} Tests)</h3>
+              <Link href="/progress" style={{ color: "var(--acc)", fontSize: "12.5px", fontWeight: 700 }}>
+                Log PR →
+              </Link>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "8px" }}>
               {TESTS.map((t) => {
                 const history = prs[t.id] || [];
-                const best = history.length ? Math.max(...history.map((h) => h.v)) : null;
+                const best = history.length ? Math.max(...history.map((h) => Number(h.v) || 0)) : null;
                 return (
                   <div key={t.id} style={{ padding: "10px", background: "rgba(255,255,255,0.03)", borderRadius: "10px", border: "1px solid var(--ln)" }}>
                     <span className="mut sm" style={{ fontSize: "11px", display: "block" }}>{t.n}</span>
-                    <b style={{ fontSize: "18px", color: best ? "var(--acc)" : "var(--mut)" }}>
+                    <b className="mono-num" style={{ fontSize: "17px", color: best ? "var(--acc)" : "var(--mut)" }}>
                       {best ? `${best} ${t.u}` : "No record"}
                     </b>
                   </div>
@@ -311,53 +299,63 @@ export default function ProfilePage() {
             className="card"
             style={{
               marginBottom: "28px",
-              border: "1.5px solid rgba(255, 209, 102, 0.4)",
-              background: "linear-gradient(135deg, rgba(255, 209, 102, 0.05) 0%, rgba(18, 14, 18, 0.9) 100%)",
+              borderColor: "rgba(244, 201, 122, 0.35)",
               padding: "20px"
             }}
           >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", marginBottom: "12px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", marginBottom: "14px" }}>
               <div>
-                <h3 style={{ margin: 0, fontSize: "18px", display: "flex", alignItems: "center", gap: "8px", color: "#ffd166" }}>
-                  👑 Creator Access Pass Manager
+                <span className="kicker-text" style={{ color: "var(--acc-gold)" }}>ADMIN TOOLS</span>
+                <h3 style={{ margin: "2px 0 0", fontSize: "18px", color: "var(--tx)" }}>
+                  Creator Access Pass Manager
                 </h3>
                 <p className="mut sm" style={{ margin: "4px 0 0", fontSize: "13px" }}>
-                  Grant limited or permanent PRO access to friends, clients, or beta testers by email.
+                  Grant or revoke timed PRO access passes for beta testers and clients.
                 </p>
               </div>
               <button
                 className="btn gh sm"
                 onClick={loadPasses}
                 disabled={loadingPasses}
-                style={{ fontSize: "11px", padding: "4px 10px" }}
               >
-                {loadingPasses ? "Refreshing..." : "↻ Refresh Passes"}
+                {loadingPasses ? "Refreshing..." : "Refresh Passes"}
               </button>
             </div>
 
-            <form onSubmit={handleGrant} style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr 1.5fr auto", gap: "10px", alignItems: "flex-end" }}>
+            <form
+              onSubmit={handleGrant}
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
+                gap: "10px",
+                alignItems: "end",
+                marginBottom: "18px"
+              }}
+            >
               <div>
-                <label style={{ fontSize: "11.5px", color: "var(--mut)", display: "block", marginBottom: "4px" }}>
+                <label htmlFor="admin-email" style={{ fontSize: "11.5px", color: "var(--mut)", display: "block", marginBottom: "4px" }}>
                   Recipient Email
                 </label>
                 <input
+                  id="admin-email"
                   type="email"
                   required
-                  placeholder="goddess@example.com"
+                  className="inp"
+                  placeholder="athlete@example.com"
                   value={grantEmail}
                   onChange={(e) => setGrantEmail(e.target.value)}
-                  style={{ width: "100%", padding: "8px 12px", background: "rgba(0,0,0,0.4)", border: "1px solid var(--ln)", borderRadius: "8px", color: "#fff", fontSize: "13px" }}
                 />
               </div>
 
               <div>
-                <label style={{ fontSize: "11.5px", color: "var(--mut)", display: "block", marginBottom: "4px" }}>
+                <label htmlFor="admin-duration" style={{ fontSize: "11.5px", color: "var(--mut)", display: "block", marginBottom: "4px" }}>
                   Duration
                 </label>
                 <select
+                  id="admin-duration"
+                  className="inp"
                   value={grantDuration}
                   onChange={(e) => setGrantDuration(e.target.value)}
-                  style={{ width: "100%", padding: "8px 12px", background: "#11151a", border: "1px solid var(--ln)", borderRadius: "8px", color: "#fff", fontSize: "13px" }}
                 >
                   <option value="1week">1 Week (Beta Trial)</option>
                   <option value="1month">1 Month</option>
@@ -368,27 +366,108 @@ export default function ProfilePage() {
               </div>
 
               <div>
-                <label style={{ fontSize: "11.5px", color: "var(--mut)", display: "block", marginBottom: "4px" }}>
+                <label htmlFor="admin-note" style={{ fontSize: "11.5px", color: "var(--mut)", display: "block", marginBottom: "4px" }}>
                   Note / Tag
                 </label>
                 <input
+                  id="admin-note"
                   type="text"
-                  placeholder="VIP member, client..."
+                  className="inp"
+                  placeholder="Beta tester, VIP..."
                   value={grantNote}
                   onChange={(e) => setGrantNote(e.target.value)}
-                  style={{ width: "100%", padding: "8px 12px", background: "rgba(0,0,0,0.4)", border: "1px solid var(--ln)", borderRadius: "8px", color: "#fff", fontSize: "13px" }}
                 />
               </div>
 
-              <button
-                type="submit"
-                className="btn sm"
-                disabled={isGranting}
-                style={{ background: "linear-gradient(135deg, #ffd166 0%, #ff85a1 100%)", color: "#0d0f12", fontWeight: "900", height: "36px" }}
-              >
-                {isGranting ? "Granting..." : "⚡ Issue Pass"}
+              <button type="submit" className="btn sm" disabled={isGranting} style={{ height: "42px", justifyContent: "center" }}>
+                {isGranting ? "Issuing..." : "Issue Pass"}
               </button>
             </form>
+
+            {/* Issued Passes List with Inline Two-Step Revoke */}
+            <div style={{ borderTop: "1px solid var(--ln)", paddingTop: "14px" }}>
+              <div style={{ fontSize: "12px", fontWeight: 700, color: "var(--mut)", marginBottom: "8px", textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                Issued Passes ({passes.length})
+              </div>
+
+              {passes.length === 0 ? (
+                <p className="mut sm">No passes issued yet.</p>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                  {passes.map((p) => {
+                    const isRevoked = p.status === "revoked";
+                    const isConfirming = confirmRevokeId === p.id;
+                    return (
+                      <div
+                        key={p.id}
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: "10px",
+                          flexWrap: "wrap",
+                          padding: "10px 12px",
+                          borderRadius: "10px",
+                          background: "rgba(255,255,255,0.03)",
+                          border: "1px solid var(--ln)"
+                        }}
+                      >
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: "13.5px", fontWeight: 700, color: "var(--tx)", wordBreak: "break-word" }}>
+                            {p.email}
+                          </div>
+                          <div className="meta-inline">
+                            <span>{p.durationLabel || p.duration}</span>
+                            <span>·</span>
+                            <span style={{ color: isRevoked ? "var(--danger)" : "var(--ok)" }}>
+                              {isRevoked ? "Revoked" : "Active"}
+                            </span>
+                            {p.note && (
+                              <>
+                                <span>·</span>
+                                <span>{p.note}</span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        {!isRevoked && (
+                          <div style={{ display: "flex", gap: "6px", flexShrink: 0 }}>
+                            {isConfirming ? (
+                              <>
+                                <button
+                                  type="button"
+                                  className="btn sm"
+                                  style={{ background: "var(--danger)", color: "#fff" }}
+                                  onClick={() => handleRevoke(p.id, p.email)}
+                                >
+                                  Confirm Revoke
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn gh sm"
+                                  onClick={() => setConfirmRevokeId(null)}
+                                >
+                                  Cancel
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                className="btn gh sm"
+                                onClick={() => setConfirmRevokeId(p.id)}
+                              >
+                                Revoke
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -399,10 +478,10 @@ export default function ProfilePage() {
           data={{
             athleteName: displayName,
             title: "Feminine Silhouette Master",
-            streak: streak,
+            streak,
             mins: totalMins,
             xp: Math.round(conqueredCount * 50),
-            masteryPct: masteryPct
+            masteryPct
           }}
         />
       </div>

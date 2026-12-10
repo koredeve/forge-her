@@ -1,18 +1,24 @@
 "use client";
 import React, { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { SKILLS, PROGRAMS, EXDB } from "@/data/db";
 import AuthModal from "./AuthModal";
 
 export default function ProModal({ isOpen, onClose, featureName }) {
-  const { user, isPro, setProPlan, trialClaimed, claimFreeTrial } = useAuth();
-  const [selectedTier, setSelectedTier] = useState("annual"); // 'annual' | 'monthly'
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [success, setSuccess] = useState(false);
-  const [isClaimingTrial, setIsClaimingTrial] = useState(false);
-
   if (!isOpen) return null;
+  return <ProModalInner onClose={onClose} featureName={featureName} />;
+}
+
+function ProModalInner({ onClose, featureName }) {
+  const { user, isPro, trialClaimed, claimFreeTrial } = useAuth();
+  const [selectedTier, setSelectedTier] = useState("annual");
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [trialSuccess, setTrialSuccess] = useState(false);
+  const [isClaimingTrial, setIsClaimingTrial] = useState(false);
+  const [notice, setNotice] = useState(null); // { type: "info" | "error", text: string }
 
   const handleClaimTrial = async () => {
+    setNotice(null);
     if (!user) {
       setAuthModalOpen(true);
       return;
@@ -20,235 +26,176 @@ export default function ProModal({ isOpen, onClose, featureName }) {
     setIsClaimingTrial(true);
     try {
       await claimFreeTrial();
-      setSuccess(true);
+      setTrialSuccess(true);
       setTimeout(() => {
-        setSuccess(false);
+        setTrialSuccess(false);
         onClose();
       }, 1800);
     } catch (err) {
-      alert(err.message || "Could not activate free trial");
+      setNotice({
+        type: "error",
+        text: err.message || "Unable to activate the 7-day trial right now."
+      });
     } finally {
       setIsClaimingTrial(false);
     }
   };
 
-  const handleUpgrade = async () => {
-    if (!user) {
-      setAuthModalOpen(true);
-      return;
-    }
-    await setProPlan(true);
-    setSuccess(true);
-    setTimeout(() => {
-      setSuccess(false);
-      onClose();
-    }, 1800);
+  const handlePaidCheckout = () => {
+    const planLabel = selectedTier === "annual" ? "Annual ($59.99/yr)" : "Monthly ($7.99/mo)";
+    setNotice({
+      type: "info",
+      text: `Checkout Coming Soon: ${planLabel} billing via Stripe / Paddle is currently being finalized. ${
+        !isPro && !trialClaimed
+          ? "Start your free 7-day trial above to unlock full access today with no card required."
+          : "You will be able to upgrade directly here as soon as live checkout opens."
+      }`
+    });
   };
 
   return (
     <>
       <div
         className="ov show"
-        style={{ zIndex: 220 }}
+        style={{ zIndex: 1220 }}
         onClick={(e) => e.target === e.currentTarget && onClose()}
       >
         <div
           className="sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pro-modal-title"
           style={{
             maxWidth: "480px",
-            textAlign: "center",
-            background: "linear-gradient(180deg, #1b1612 0%, #11151a 100%)",
-            border: "2px solid var(--acc)",
-            boxShadow: "0 24px 72px rgba(255, 107, 44, 0.35)",
-            position: "relative"
+            textAlign: "left"
           }}
         >
-          <button
-            className="xbtn"
-            onClick={onClose}
-            style={{ position: "absolute", top: "18px", right: "18px" }}
-          >
-            ✕
-          </button>
-
-          {success ? (
-            <div style={{ padding: "30px 10px" }}>
-              <div style={{ fontSize: "56px" }}>🎉</div>
-              <h3 style={{ fontSize: "24px", color: "var(--ok)", margin: "12px 0 6px" }}>
-                Welcome to FORGE PRO!
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", marginBottom: "14px" }}>
+            <div>
+              <span className="kicker-text">FORGE HER · GODDESS PASS</span>
+              <h3 id="pro-modal-title" style={{ fontSize: "22px", margin: "4px 0 4px", fontWeight: 700 }}>
+                Unlock {featureName || "Full Sculpt Access"}
               </h3>
-              <p className="mut sm">
-                All 7 skill ladders, master progressions, and multi-week programs are now fully unlocked!
+              <p className="mut sm" style={{ margin: 0 }}>
+                Train every progression level, multi-week roadmap, and cloud-synced biomechanics tool.
+              </p>
+            </div>
+            <button className="xbtn" onClick={onClose} aria-label="Close membership modal">
+              ✕
+            </button>
+          </div>
+
+          {trialSuccess ? (
+            <div style={{ padding: "28px 12px", textAlign: "center" }}>
+              <div className="kicker-text" style={{ color: "var(--ok)", marginBottom: "8px" }}>
+                7-DAY FREE TRIAL ACTIVE
+              </div>
+              <h3 style={{ fontSize: "24px", color: "var(--tx)", margin: "0 0 8px" }}>
+                Welcome to FORGE HER PRO
+              </h3>
+              <p className="mut sm" style={{ margin: 0 }}>
+                All {SKILLS.length} sculpt ladders, {PROGRAMS.length} multi-week programs, and {EXDB.length} HD movement guides are now unlocked for 7 days.
               </p>
             </div>
           ) : (
             <>
-              <div style={{ fontSize: "40px", marginBottom: "4px" }}>🌸</div>
+              {/* Benefits List */}
+              <ul className="clean-check-list" style={{ marginBottom: "16px" }}>
+                <li>All {SKILLS.length} Sculpt Ladders through Level 6 mastery</li>
+                <li>All {PROGRAMS.length} structured multi-week training programs</li>
+                <li>{EXDB.length} HD slow-motion video guides with muscle activation maps</li>
+                <li>Cross-device cloud sync and shareable Flex Cards</li>
+              </ul>
 
-              <span className="cali-acc" style={{ fontSize: "11px", letterSpacing: "0.22em", color: "var(--acc)" }}>
-                FORGE HER · GODDESS PASS
-              </span>
-
-              <h3 style={{ fontSize: "22px", margin: "6px 0 4px", fontWeight: "900" }}>
-                Unlock {featureName || "Full Body Sculpt"}
-              </h3>
-
-              <p className="mut sm" style={{ marginBottom: "16px", fontSize: "12.5px" }}>
-                Cinch your waist, lift your glutes, straighten your posture, and sculpt lean tone.
-              </p>
-
-              {/* Benefits Checklist */}
-              <div
-                style={{
-                  textAlign: "left",
-                  background: "rgba(11, 13, 16, 0.75)",
-                  padding: "14px 16px",
-                  borderRadius: "12px",
-                  border: "1px solid var(--ln)",
-                  marginBottom: "16px",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "8px"
-                }}
-              >
-                <div style={{ display: "flex", gap: "10px", alignItems: "center", fontSize: "13px" }}>
-                  <span style={{ color: "var(--acc)", fontWeight: "bold" }}>✔</span>
-                  <span>All 4 Sculpt Ladders (Vacuum Corset, Glute Thrust, Side Hips, Posture)</span>
-                </div>
-                <div style={{ display: "flex", gap: "10px", alignItems: "center", fontSize: "13px" }}>
-                  <span style={{ color: "var(--acc)", fontWeight: "bold" }}>✔</span>
-                  <span>All Multi-Week Programs (Snatched 30, Hourglass Booty, Goddess Recomp)</span>
-                </div>
-                <div style={{ display: "flex", gap: "10px", alignItems: "center", fontSize: "13px" }}>
-                  <span style={{ color: "var(--acc)", fontWeight: "bold" }}>✔</span>
-                  <span>Slow-Mo Video Biomechanics & Cloud Firestore Sync</span>
-                </div>
-                <div style={{ display: "flex", gap: "10px", alignItems: "center", fontSize: "13px" }}>
-                  <span style={{ color: "var(--acc)", fontWeight: "bold" }}>✔</span>
-                  <span>Cycle-Synced Nutrition Guides & 9:16 Flex Story Cards</span>
-                </div>
-              </div>
-
-              {/* 7-Day Free Trial Offer for Free Athletes */}
-              {!isPro && !trialClaimed && (
+              {/* Inline notice for Checkout Coming Soon or Trial Errors */}
+              {notice && (
                 <div
-                  style={{
-                    marginBottom: "18px",
-                    padding: "14px",
-                    background: "linear-gradient(135deg, rgba(255, 107, 44, 0.16) 0%, rgba(22, 26, 32, 0.95) 100%)",
-                    border: "1.5px solid var(--acc)",
-                    borderRadius: "14px",
-                    textAlign: "left"
-                  }}
+                  role={notice.type === "error" ? "alert" : "status"}
+                  className={`inline-notice ${notice.type === "error" ? "inline-notice-err" : "inline-notice-info"}`}
+                  style={{ marginBottom: "16px" }}
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
-                    <b style={{ color: "var(--acc)", fontSize: "13.5px", display: "flex", alignItems: "center", gap: "6px" }}>
-                      <span>⚡</span>
-                      <span>7-Day Free Trial Available</span>
-                    </b>
-                    <span
-                      style={{
-                        background: "var(--acc)",
-                        color: "#000",
-                        fontSize: "9px",
-                        fontWeight: "900",
-                        padding: "2px 8px",
-                        borderRadius: "99px",
-                        letterSpacing: "0.06em"
-                      }}
-                    >
-                      NO CC REQUIRED
-                    </span>
+                  <strong style={{ display: "block", marginBottom: "2px", fontSize: "12.5px" }}>
+                    {notice.type === "error" ? "Could not activate trial" : "Checkout Coming Soon"}
+                  </strong>
+                  <span>{notice.text}</span>
+                </div>
+              )}
+
+              {/* 7-Day Free Trial Card */}
+              {!isPro && !trialClaimed && (
+                <div className="trial-box" style={{ marginBottom: "16px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "8px", marginBottom: "6px", flexWrap: "wrap" }}>
+                    <b style={{ color: "var(--tx)", fontSize: "14px" }}>7-Day Free Trial</b>
+                    <span className="meta-inline" style={{ color: "var(--acc)" }}>No card required</span>
                   </div>
-                  <p className="mut sm" style={{ margin: "0 0 12px", fontSize: "12px", lineHeight: "1.4" }}>
-                    Experience every mastery tree, exercise video breakdown, and guided routine free for 7 full days with 0 commitment.
+                  <p className="mut sm" style={{ margin: "0 0 12px", fontSize: "12.5px", lineHeight: 1.45 }}>
+                    Try every progression tree and program free for 7 full days.
                   </p>
                   <button
-                    className="btn"
-                    style={{
-                      width: "100%",
-                      justifyContent: "center",
-                      background: "linear-gradient(135deg, #ff6b2c 0%, #ff944d 100%)",
-                      color: "#000",
-                      fontWeight: "900",
-                      fontSize: "13px",
-                      padding: "11px",
-                      boxShadow: "0 4px 18px rgba(255, 107, 44, 0.3)"
-                    }}
+                    className="btn btn-primary"
+                    style={{ width: "100%", justifyContent: "center" }}
                     disabled={isClaimingTrial}
                     onClick={handleClaimTrial}
                   >
-                    {isClaimingTrial ? "Activating 7-Day Pass..." : "⚡ Start 7-Day Free Trial Now"}
+                    {isClaimingTrial
+                      ? "Activating 7-Day Trial..."
+                      : user
+                      ? "Start 7-Day Free Trial"
+                      : "Sign Up for 7-Day Free Trial"}
                   </button>
                 </div>
               )}
 
-              {/* Interactive Pricing Options */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginBottom: "18px" }}>
-                <div
-                  className="card"
-                  onClick={() => setSelectedTier("annual")}
-                  style={{
-                    padding: "12px",
-                    cursor: "pointer",
-                    borderColor: selectedTier === "annual" ? "var(--acc)" : "var(--ln)",
-                    background: selectedTier === "annual" ? "rgba(255, 107, 44, 0.12)" : "var(--p)",
-                    transition: "0.15s ease"
-                  }}
-                >
-                  <span
-                    className="pill"
-                    style={{
-                      borderColor: "var(--acc)",
-                      color: "var(--acc)",
-                      fontSize: "9.5px",
-                      padding: "2px 6px"
-                    }}
-                  >
-                    BEST VALUE · SAVE 38%
-                  </span>
-                  <b style={{ display: "block", fontSize: "20px", marginTop: "4px" }}>$59.99</b>
-                  <span className="mut sm" style={{ fontSize: "11px" }}>/ year ($4.99/mo)</span>
-                </div>
+              {/* Planned Pricing Tiers (Checkout Coming Soon) */}
+              <div style={{ marginBottom: "10px", display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+                <span className="kicker-text" style={{ color: "var(--mut)" }}>PAID MEMBERSHIP PLANS</span>
+                <span className="meta-inline" style={{ color: "var(--acc-gold)" }}>Checkout coming soon</span>
+              </div>
 
-                <div
-                  className="card"
-                  onClick={() => setSelectedTier("monthly")}
-                  style={{
-                    padding: "12px",
-                    cursor: "pointer",
-                    borderColor: selectedTier === "monthly" ? "var(--acc)" : "var(--ln)",
-                    background: selectedTier === "monthly" ? "rgba(255, 107, 44, 0.12)" : "var(--p)",
-                    transition: "0.15s ease"
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginBottom: "14px" }}>
+                <button
+                  type="button"
+                  className={`tier-card ${selectedTier === "annual" ? "active" : ""}`}
+                  onClick={() => {
+                    setSelectedTier("annual");
+                    setNotice(null);
                   }}
                 >
-                  <span className="pill" style={{ fontSize: "9.5px", padding: "2px 6px" }}>
-                    MONTHLY
-                  </span>
-                  <b style={{ display: "block", fontSize: "20px", marginTop: "4px" }}>$7.99</b>
-                  <span className="mut sm" style={{ fontSize: "11px" }}>/ month</span>
-                </div>
+                  <span className="meta-inline" style={{ color: "var(--acc)" }}>Best Value · Save 38%</span>
+                  <strong className="mono-num" style={{ display: "block", fontSize: "21px", marginTop: "4px", color: "var(--tx)" }}>
+                    $59.99
+                  </strong>
+                  <span className="mut sm" style={{ fontSize: "11.5px" }}>per year ($4.99/mo)</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={`tier-card ${selectedTier === "monthly" ? "active" : ""}`}
+                  onClick={() => {
+                    setSelectedTier("monthly");
+                    setNotice(null);
+                  }}
+                >
+                  <span className="meta-inline">Flexible Monthly</span>
+                  <strong className="mono-num" style={{ display: "block", fontSize: "21px", marginTop: "4px", color: "var(--tx)" }}>
+                    $7.99
+                  </strong>
+                  <span className="mut sm" style={{ fontSize: "11.5px" }}>per month</span>
+                </button>
               </div>
 
               <button
-                className="btn"
-                style={{
-                  width: "100%",
-                  justifyContent: "center",
-                  padding: "13px",
-                  fontSize: "15px",
-                  boxShadow: "0 6px 24px rgba(255, 107, 44, 0.4)"
-                }}
-                onClick={handleUpgrade}
+                type="button"
+                className="btn gh"
+                style={{ width: "100%", justifyContent: "center" }}
+                onClick={handlePaidCheckout}
               >
-                {user
-                  ? `🚀 Unlock PRO Now (${selectedTier === "annual" ? "$59.99/yr" : "$7.99/mo"})`
-                  : "🔐 Sign In to Unlock PRO"}
+                Paid Checkout Coming Soon ({selectedTier === "annual" ? "$59.99/yr" : "$7.99/mo"})
               </button>
 
-              <span className="mut sm" style={{ display: "block", marginTop: "10px", fontSize: "11px" }}>
-                Cancel anytime · 7-day money back guarantee
-              </span>
+              <p className="mut sm" style={{ marginTop: "10px", fontSize: "11.5px", textAlign: "center" }}>
+                Stripe & Paddle checkout are not live yet. Enjoy the 7-day free trial in the meantime.
+              </p>
             </>
           )}
         </div>
@@ -257,7 +204,8 @@ export default function ProModal({ isOpen, onClose, featureName }) {
       <AuthModal
         isOpen={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
-        subtitle="Sign in or create an account to activate your FORGE PRO membership."
+        defaultMode="signup"
+        subtitle="Create a free account to activate your 7-day FORGE HER trial pass."
       />
     </>
   );

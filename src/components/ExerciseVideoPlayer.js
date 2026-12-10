@@ -28,7 +28,6 @@ const HER_VIDEOS = {
   shouldertap: "/videos/shouldertap.mp4",
   pikepush: "/videos/pikepush.mp4",
   doorwayrow: "/videos/doorwayrow.mp4",
-  mountainclimber: "/videos/pushup.mp4",
   flye: "/videos/flye.mp4",
   cobra: "/videos/cobra.mp4",
   plank: "/videos/plank.mp4",
@@ -66,7 +65,6 @@ const HER_IMAGES = {
   shouldertap: "/reference/shouldertap.jpg",
   pikepush: "/reference/pikepush.jpg",
   doorwayrow: "/reference/doorwayrow.jpg",
-  mountainclimber: "/reference/pushup.jpg",
   flye: "/reference/flye.jpg",
   cobra: "/reference/cobra.jpg",
   wallslide: "/reference/wallslide.jpg",
@@ -75,7 +73,17 @@ const HER_IMAGES = {
   default: "/reference/pushup.jpg"
 };
 
-export default function ExerciseVideoPlayer({ exerciseId, exerciseName, category }) {
+export default function ExerciseVideoPlayer({ exerciseId, exerciseName }) {
+  return (
+    <ExerciseVideoPlayerInner
+      key={exerciseId}
+      exerciseId={exerciseId}
+      exerciseName={exerciseName}
+    />
+  );
+}
+
+function ExerciseVideoPlayerInner({ exerciseId, exerciseName }) {
   const [playbackRate, setPlaybackRate] = useState(1);
   const [isPlaying, setIsPlaying] = useState(true);
   const [showPhoto, setShowPhoto] = useState(false);
@@ -84,12 +92,15 @@ export default function ExerciseVideoPlayer({ exerciseId, exerciseName, category
   const videoSrc = HER_VIDEOS[exerciseId] || HER_VIDEOS.default;
   const imageSrc = HER_IMAGES[exerciseId] || HER_IMAGES.default;
 
+  useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.playbackRate = playbackRate;
+    }
+  }, [playbackRate, showPhoto]);
+
   const toggleSpeed = () => {
     const nextRate = playbackRate === 1 ? 0.5 : 1;
     setPlaybackRate(nextRate);
-    if (videoRef.current) {
-      videoRef.current.playbackRate = nextRate;
-    }
   };
 
   const togglePlay = () => {
@@ -98,7 +109,7 @@ export default function ExerciseVideoPlayer({ exerciseId, exerciseName, category
       videoRef.current.pause();
       setIsPlaying(false);
     } else {
-      videoRef.current.play();
+      videoRef.current.play().catch(() => {});
       setIsPlaying(true);
     }
   };
@@ -107,16 +118,15 @@ export default function ExerciseVideoPlayer({ exerciseId, exerciseName, category
     <div
       style={{
         position: "relative",
-        background: "#080a0c",
+        background: "#09070c",
         borderRadius: "14px",
         overflow: "hidden",
-        border: "1px solid rgba(255, 112, 166, 0.3)",
-        marginTop: "12px",
-        boxShadow: "0 8px 32px rgba(0,0,0,0.6)"
+        border: "1px solid var(--ln)",
+        marginTop: "14px"
       }}
     >
       {showPhoto ? (
-        <div style={{ position: "relative", width: "100%", height: "clamp(180px, 26vh, 230px)" }}>
+        <div style={{ position: "relative", width: "100%", height: "clamp(190px, 28vh, 250px)" }}>
           <img
             src={imageSrc}
             alt={exerciseName || "Biomechanical Reference"}
@@ -132,58 +142,38 @@ export default function ExerciseVideoPlayer({ exerciseId, exerciseName, category
               position: "absolute",
               top: "10px",
               left: "10px",
-              background: "rgba(13, 15, 18, 0.85)",
-              backdropFilter: "blur(6px)",
+              background: "rgba(12, 10, 15, 0.85)",
               padding: "4px 10px",
               borderRadius: "8px",
               fontSize: "11px",
               color: "var(--acc)",
-              fontWeight: "800"
+              fontWeight: 700
             }}
           >
-            📸 8K BIOMECHANICS REFERENCE
+            Reference Form Photo
           </div>
         </div>
       ) : (
-        <>
-          <video
-            ref={videoRef}
-            src={videoSrc}
-            poster={imageSrc}
-            autoPlay
-            loop
-            muted
-            playsInline
-            controlsList="nodownload noplaybackrate nofullscreen"
-            disablePictureInPicture
-            onContextMenu={(e) => e.preventDefault()}
-            style={{
-              width: "100%",
-              maxHeight: "clamp(180px, 26vh, 240px)",
-              display: "block",
-              objectFit: "cover",
-              filter: "contrast(105%) brightness(95%)",
-              pointerEvents: "none",
-              userSelect: "none",
-              WebkitTouchCallout: "none"
-            }}
-          />
-          {/* Protective Guard Shield */}
-          <div
-            className="video-guard-shield"
-            onContextMenu={(e) => e.preventDefault()}
-            style={{
-              position: "absolute",
-              inset: 0,
-              zIndex: 1,
-              userSelect: "none",
-              WebkitTouchCallout: "none"
-            }}
-          />
-        </>
+        <video
+          ref={videoRef}
+          src={videoSrc}
+          poster={imageSrc}
+          autoPlay
+          loop
+          muted
+          playsInline
+          onClick={togglePlay}
+          style={{
+            width: "100%",
+            height: "clamp(190px, 28vh, 250px)",
+            display: "block",
+            objectFit: "cover",
+            cursor: "pointer"
+          }}
+        />
       )}
 
-      {/* Floating Controls Bar */}
+      {/* Accessible Controls Bar */}
       <div
         style={{
           position: "absolute",
@@ -193,63 +183,69 @@ export default function ExerciseVideoPlayer({ exerciseId, exerciseName, category
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
-          background: "rgba(13, 15, 18, 0.8)",
+          gap: "8px",
+          background: "rgba(12, 10, 15, 0.82)",
           backdropFilter: "blur(10px)",
-          padding: "6px 12px",
+          padding: "6px 10px",
           borderRadius: "10px",
           border: "1px solid rgba(255, 255, 255, 0.1)"
         }}
       >
         <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-          <button
-            onClick={togglePlay}
-            style={{
-              background: "none",
-              border: "none",
-              color: "#fff",
-              fontSize: "13px",
-              cursor: "pointer",
-              fontWeight: "700"
-            }}
-          >
-            {isPlaying ? "⏸ Pause" : "▶ Play"}
-          </button>
+          {!showPhoto && (
+            <button
+              type="button"
+              onClick={togglePlay}
+              style={{
+                background: "none",
+                border: "none",
+                color: "var(--tx)",
+                fontSize: "12.5px",
+                cursor: "pointer",
+                fontWeight: 700,
+                padding: "2px 4px"
+              }}
+            >
+              {isPlaying ? "Pause" : "Play"}
+            </button>
+          )}
 
           <button
-            onClick={() => setShowPhoto(!showPhoto)}
+            type="button"
+            onClick={() => setShowPhoto((prev) => !prev)}
             style={{
               background: showPhoto ? "var(--acc)" : "rgba(255,255,255,0.1)",
-              color: showPhoto ? "#0d0f12" : "#fff",
+              color: showPhoto ? "#0c0a0f" : "var(--tx)",
               border: "none",
               borderRadius: "6px",
-              padding: "3px 8px",
-              fontSize: "11px",
-              fontWeight: "800",
+              padding: "4px 9px",
+              fontSize: "11.5px",
+              fontWeight: 700,
               cursor: "pointer"
             }}
           >
-            {showPhoto ? "🎬 Video Loop" : "📷 Photo"}
+            {showPhoto ? "Video Loop" : "Form Photo"}
           </button>
         </div>
 
-        <span style={{ fontSize: "11px", color: "var(--mut)", fontWeight: "600" }}>
-          60 FPS HD Form
-        </span>
-
         <button
+          type="button"
           onClick={toggleSpeed}
+          disabled={showPhoto}
+          className="mono-num"
           style={{
-            background: playbackRate === 0.5 ? "var(--acc)" : "rgba(255,255,255,0.1)",
-            color: playbackRate === 0.5 ? "#0d0f12" : "#fff",
+            background: playbackRate === 0.5 && !showPhoto ? "var(--acc)" : "rgba(255,255,255,0.1)",
+            color: playbackRate === 0.5 && !showPhoto ? "#0c0a0f" : "var(--tx)",
             border: "none",
             borderRadius: "6px",
-            padding: "3px 8px",
-            fontSize: "11px",
-            fontWeight: "800",
-            cursor: "pointer"
+            padding: "4px 9px",
+            fontSize: "11.5px",
+            fontWeight: 700,
+            cursor: showPhoto ? "default" : "pointer",
+            opacity: showPhoto ? 0.5 : 1
           }}
         >
-          {playbackRate}x {playbackRate === 0.5 ? "Slow" : ""}
+          {playbackRate === 0.5 ? "0.5x Slow" : "1.0x"}
         </button>
       </div>
     </div>

@@ -5,19 +5,20 @@ import { useFitness } from "@/context/FitnessContext";
 import { useAuth } from "@/context/AuthContext";
 import WorkoutModal from "@/components/WorkoutModal";
 import ExerciseModal from "@/components/ExerciseModal";
-import AuthGate from "@/components/AuthGate";
 import { haptics } from "@/lib/haptics";
 
 const FREE_SKILLS = ["pushup", "vacuum", "glutebridge"];
 
 export default function Sculpt() {
   const { skills, toggleSkill, getSkillsPct, startWorkout } = useFitness();
-  const { user, isPro, openProModal, openAuthModal } = useAuth();
+  const { user, isPro, openProModal } = useAuth();
 
   const [openSkills, setOpenSkills] = useState({
     pushup: true,
     vacuum: true,
-    glutebridge: true
+    glutebridge: true,
+    hydrant: false,
+    posture: false
   });
   const [selectedWorkout, setSelectedWorkout] = useState(null);
   const [selectedEx, setSelectedEx] = useState(null);
@@ -27,26 +28,26 @@ export default function Sculpt() {
   };
 
   const masteryPct = getSkillsPct();
+  const totalMilestones = SKILLS.reduce((sum, s) => sum + s.lv.length, 0);
+  const masteredMilestones = SKILLS.reduce(
+    (sum, s) => sum + (skills[s.id] || []).filter(Boolean).length,
+    0
+  );
 
   const openFormPreview = (levelTitle, skillId) => {
+    const cleanLead = levelTitle.split("·")[0].trim().toLowerCase();
     const match =
       EXDB.find(
         (e) =>
-          e.id === skillId ||
-          levelTitle.toLowerCase().includes(e.n.toLowerCase()) ||
-          e.n.toLowerCase().includes(levelTitle.split("·")[0].trim().toLowerCase())
-      ) || EXDB[0];
+          e.n.toLowerCase().includes(cleanLead) ||
+          cleanLead.includes(e.n.toLowerCase())
+      ) ||
+      EXDB.find((e) => e.id === skillId) ||
+      (skillId === "posture" ? EXDB.find((e) => e.id === "cobra") : EXDB[0]);
     setSelectedEx(match);
   };
 
   const handleLevelClick = (skillId, levelIdx, skillName) => {
-    if (!user) {
-      if (levelIdx > 0 || skillId !== "pushup") {
-        haptics.countdown();
-        openAuthModal(`Sign in or create a free account to track your levels and progress on ${skillName}!`);
-        return;
-      }
-    }
     const isLevelLocked = !isPro && (!FREE_SKILLS.includes(skillId) || levelIdx >= 2);
     if (isLevelLocked) {
       haptics.countdown();
@@ -58,125 +59,114 @@ export default function Sculpt() {
   };
 
   return (
-    <AuthGate
-      title="Feminine Sculpt Ladders"
-      subtitle="Sign in to track your progression levels, master strict push-ups & TVA vacuums, and shape your silhouette."
-      icon="🌸"
-    >
-      <div className="vw active" id="v-sculpt">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "10px", marginBottom: "16px" }}>
-          <div>
-            <span className="cali-acc" style={{ color: "var(--acc)" }}>PROGRESSIVE BODYWEIGHT MASTERY</span>
-            <h1 className="pg" style={{ margin: "4px 0" }}>
-              Sculpt <em>Ladders</em>
-            </h1>
-            <p className="sub" style={{ maxWidth: "600px", color: "var(--tx-dim)" }}>
-              The 5 signature pillars of feminine calisthenics: strict floor push-ups, cinched corset core, high glute shelf, side hip curves, and elongated anti-hunch posture.
-            </p>
-          </div>
+    <div className="vw active" id="v-sculpt">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "14px", marginBottom: "20px" }}>
+        <div>
+          <span className="kicker-text">PROGRESSIVE BODYWEIGHT MASTERY</span>
+          <h1 className="pg" style={{ margin: "4px 0 8px" }}>
+            Sculpt <em>Ladders</em>
+          </h1>
+          <p className="sub" style={{ margin: 0 }}>
+            {SKILLS.length} structured skill trees spanning {totalMilestones} milestones. Track free foundational levels immediately{!user ? " (saved locally on this device)" : ""}.
+          </p>
+        </div>
 
-          {!isPro && (
-            <button
-              className="btn"
+        {!isPro && (
+          <button
+            type="button"
+            className="btn btn-primary sm"
+            onClick={() => openProModal(`All ${SKILLS.length} Sculpt Ladders`)}
+          >
+            Unlock All {SKILLS.length} Ladders
+          </button>
+        )}
+      </div>
+
+      {/* Mastery Summary Strip */}
+      <div className="g3" style={{ marginBottom: "24px" }}>
+        <div className="stat">
+          <div className="v" style={{ color: "var(--acc)" }}>{masteryPct}%</div>
+          <div className="l">Overall Mastery</div>
+        </div>
+        <div className="stat">
+          <div className="v" style={{ color: "var(--tx)" }}>
+            {masteredMilestones}/{totalMilestones}
+          </div>
+          <div className="l">Milestones Completed</div>
+        </div>
+        <div className="stat">
+          <div className="v" style={{ color: "var(--ok)" }}>{FREE_SKILLS.length}</div>
+          <div className="l">Free Starter Trees (Lv1–2)</div>
+        </div>
+      </div>
+
+      {/* Sculpt Ladders Grid */}
+      <div className="g2" id="skGrid" style={{ marginBottom: "36px" }}>
+        {SKILLS.map((s) => {
+          const userLevels = skills[s.id] || [];
+          const doneCount = s.lv.filter((_, i) => userLevels[i]).length;
+          const pct = Math.round((doneCount / s.lv.length) * 100);
+          const isOpen = !!openSkills[s.id];
+          const isSkillLocked = !isPro && !FREE_SKILLS.includes(s.id);
+
+          return (
+            <section
+              key={s.id}
+              className="card"
+              id={s.id}
               style={{
-                background: "linear-gradient(135deg, #ff70a6 0%, #ff85a1 100%)",
-                boxShadow: "0 6px 20px rgba(255, 112, 166, 0.35)",
-                padding: "10px 18px",
-                fontSize: "13px",
-                color: "#0d0f12",
-                fontWeight: "800"
+                borderColor: isSkillLocked ? "var(--ln)" : "rgba(244, 108, 162, 0.28)"
               }}
-              onClick={() => openProModal("All 5 Sculpt Ladders")}
             >
-              🌸 Unlock All Ladders with PRO
-            </button>
-          )}
-        </div>
-
-        {/* Overall Mastery Pill */}
-        <div className="stats" style={{ marginBottom: "24px" }}>
-          <div className="stat" style={{ background: "var(--p)", border: "1px solid var(--ln)", borderRadius: "14px", padding: "16px 20px" }}>
-            <b style={{ fontSize: "28px", color: "var(--acc)", display: "block" }}>{masteryPct}%</b>
-            <span style={{ fontSize: "12px", color: "var(--mut)" }}>Overall Feminine Mastery</span>
-          </div>
-        </div>
-
-        {/* 4 Skill Ladders Accordion */}
-        <div className="grid g2" id="skGrid" style={{ marginBottom: "36px" }}>
-          {SKILLS.map((s) => {
-            const userLevels = skills[s.id] || [];
-            const doneCount = s.lv.filter((_, i) => userLevels[i]).length;
-            const pct = Math.round((doneCount / s.lv.length) * 100);
-            const isOpen = !!openSkills[s.id];
-            const isSkillLocked = !isPro && !FREE_SKILLS.includes(s.id);
-
-            return (
-              <div
-                key={s.id}
-                className={`card skill ${isOpen ? "open" : ""}`}
-                id={`sk-${s.id}`}
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                onClick={() => toggleOpen(s.id)}
                 style={{
-                  borderColor: isSkillLocked ? "var(--ln)" : "rgba(255, 112, 166, 0.3)",
-                  background: isSkillLocked ? "rgba(18, 14, 18, 0.6)" : "var(--p)",
-                  padding: "18px",
-                  borderRadius: "16px"
+                  width: "100%",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "12px",
+                  textAlign: "left"
                 }}
               >
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    cursor: "pointer",
-                    gap: "12px"
-                  }}
-                  onClick={() => toggleOpen(s.id)}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                    <div
-                      style={{
-                        fontSize: "26px",
-                        width: "44px",
-                        height: "44px",
-                        borderRadius: "10px",
-                        background: "rgba(255, 112, 166, 0.12)",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        flexShrink: 0
-                      }}
-                    >
-                      {s.icon}
-                    </div>
-                    <div>
-                      <h4 style={{ margin: 0, fontSize: "16px", display: "flex", alignItems: "center", gap: "6px" }}>
-                        <span>{s.n}</span>
-                        {isSkillLocked && (
-                          <span className="pill" style={{ borderColor: "var(--acc)", color: "var(--acc)", padding: "2px 6px", fontSize: "9px" }}>
-                            🔒 PRO
-                          </span>
-                        )}
-                      </h4>
-                      <span className="mut sm" style={{ fontSize: "12px" }}>
-                        {doneCount} of {s.lv.length} levels unlocked
-                      </span>
-                    </div>
+                <div style={{ minWidth: 0 }}>
+                  <div className="meta-inline" style={{ marginBottom: "3px" }}>
+                    <span className="mono-num">
+                      {doneCount} of {s.lv.length} unlocked
+                    </span>
+                    {isSkillLocked && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span style={{ color: "var(--acc)" }}>PRO Ladder</span>
+                      </>
+                    )}
                   </div>
-                  <span className="pct" style={{ fontSize: "18px", fontWeight: "900", color: "var(--acc)" }}>
+                  <h2 style={{ fontSize: "17px", fontWeight: 700, margin: 0, color: "var(--tx)" }}>
+                    {s.n}
+                  </h2>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: "10px", flexShrink: 0 }}>
+                  <span className="mono-num" style={{ fontSize: "17px", fontWeight: 700, color: "var(--acc)" }}>
                     {pct}%
                   </span>
+                  <span style={{ color: "var(--mut)", fontSize: "14px" }} aria-hidden="true">
+                    {isOpen ? "−" : "+"}
+                  </span>
                 </div>
+              </button>
 
-                <div className="pb" style={{ marginTop: "12px", height: "6px", background: "rgba(255,255,255,0.06)", borderRadius: "99px", overflow: "hidden" }}>
-                  <i style={{ width: `${pct}%`, height: "100%", background: "linear-gradient(90deg, #ff70a6, #ff85a1)", display: "block" }}></i>
-                </div>
+              <div className="pb" style={{ marginTop: "12px" }}>
+                <i style={{ width: `${pct}%` }} />
+              </div>
 
-                <div className="lvls" style={{ display: isOpen ? "block" : "none", marginTop: "16px" }}>
+              {isOpen && (
+                <div style={{ marginTop: "14px", display: "flex", flexDirection: "column", gap: "8px" }}>
                   {s.lv.map((l, i) => {
                     const isProLocked = !isPro && (!FREE_SKILLS.includes(s.id) || i >= 2);
                     const isMastered = i < doneCount;
                     const isCurrentTarget = i === doneCount && !isProLocked;
-                    const isFutureLocked = i > doneCount && !isProLocked;
 
                     return (
                       <div
@@ -185,141 +175,150 @@ export default function Sculpt() {
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "space-between",
+                          gap: "10px",
                           padding: "10px 12px",
-                          margin: "6px 0",
-                          borderRadius: "10px",
+                          borderRadius: "12px",
                           border: isCurrentTarget
-                            ? "1px solid rgba(255, 112, 166, 0.5)"
-                            : "1px dashed var(--ln)",
+                            ? "1px solid rgba(244, 108, 162, 0.45)"
+                            : "1px solid var(--ln)",
                           background: isCurrentTarget
-                            ? "rgba(255, 112, 166, 0.08)"
+                            ? "rgba(244, 108, 162, 0.07)"
                             : isMastered
-                            ? "rgba(62, 213, 152, 0.04)"
-                            : "transparent",
-                          opacity: isProLocked || isFutureLocked ? 0.65 : 1,
-                          transition: "all 0.2s ease"
+                            ? "rgba(62, 213, 152, 0.06)"
+                            : "var(--bg)",
+                          opacity: isProLocked ? 0.72 : 1
                         }}
                       >
-                        <label
-                          style={{ display: "flex", gap: "10px", alignItems: "center", cursor: "pointer", flex: 1 }}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            handleLevelClick(s.id, i, s.n);
+                        <button
+                          type="button"
+                          onClick={() => handleLevelClick(s.id, i, s.n)}
+                          style={{
+                            display: "flex",
+                            gap: "10px",
+                            alignItems: "flex-start",
+                            textAlign: "left",
+                            flex: 1,
+                            minWidth: 0
                           }}
+                          aria-label={`${isProLocked ? "Unlock PRO level" : isMastered ? "Uncheck" : "Complete"} Level ${i + 1} ${l[0]}`}
                         >
-                          {isProLocked ? (
-                            <span style={{ fontSize: "14px", color: "var(--acc)" }}>🔒</span>
-                          ) : (
-                            <input
-                              type="checkbox"
-                              checked={isMastered}
-                              onChange={() => {}}
-                              style={{
-                                accentColor: "var(--acc)",
-                                width: "17px",
-                                height: "17px",
-                                cursor: "pointer"
-                              }}
-                            />
-                          )}
-                          <div>
-                            <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                              <b style={{ color: isMastered ? "var(--ok)" : isCurrentTarget ? "var(--acc)" : "var(--tx)", fontSize: "13.5px" }}>
+                          <span
+                            className="mono-num"
+                            style={{
+                              width: "22px",
+                              height: "22px",
+                              borderRadius: "6px",
+                              border: `1.5px solid ${
+                                isMastered ? "var(--ok)" : isProLocked ? "var(--ln-hi)" : "var(--acc)"
+                              }`,
+                              background: isMastered ? "var(--ok)" : "transparent",
+                              color: isMastered ? "#0c0a0f" : isProLocked ? "var(--mut)" : "var(--acc)",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              fontSize: "11px",
+                              fontWeight: 700,
+                              flexShrink: 0,
+                              marginTop: "2px"
+                            }}
+                          >
+                            {isMastered ? "✓" : isProLocked ? "PRO" : i + 1}
+                          </span>
+
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ display: "flex", alignItems: "baseline", gap: "6px", flexWrap: "wrap" }}>
+                              <b
+                                style={{
+                                  color: isMastered ? "var(--ok)" : isCurrentTarget ? "var(--acc)" : "var(--tx)",
+                                  fontSize: "13.5px"
+                                }}
+                              >
                                 Lv{i + 1} · {l[0]}
                               </b>
                               {isProLocked && (
-                                <span className="pill" style={{ borderColor: "var(--acc)", color: "var(--acc)", fontSize: "9px", padding: "1px 5px" }}>
-                                  🌸 PRO
-                                </span>
-                              )}
-                              {isMastered && (
-                                <span className="pill" style={{ borderColor: "var(--ok)", color: "var(--ok)", fontSize: "9px", padding: "1px 5px" }}>
-                                  ✓ Mastered
+                                <span className="meta-inline" style={{ color: "var(--acc)", fontSize: "11px" }}>
+                                  PRO
                                 </span>
                               )}
                               {isCurrentTarget && (
-                                <span className="pill" style={{ borderColor: "var(--acc)", color: "var(--acc)", fontSize: "9px", padding: "1px 5px" }}>
-                                  🎯 Current Target
-                                </span>
-                              )}
-                              {isFutureLocked && (
-                                <span style={{ fontSize: "10px", color: "var(--mut)" }}>
-                                  (Requires Lv{i})
+                                <span className="meta-inline" style={{ color: "var(--acc)", fontSize: "11px" }}>
+                                  Next target
                                 </span>
                               )}
                             </div>
-                            <span className="crit" style={{ display: "block", fontSize: "12px", marginTop: "2px", color: "var(--mut)" }}>
+                            <span className="mut sm" style={{ display: "block", fontSize: "12px", marginTop: "2px" }}>
                               {l[1]}
                             </span>
                           </div>
-                        </label>
+                        </button>
 
                         <button
+                          type="button"
                           className="btn gh sm"
-                          style={{ padding: "4px 8px", fontSize: "11px", whiteSpace: "nowrap", marginLeft: "8px" }}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openFormPreview(l[0], s.id);
-                          }}
+                          style={{ padding: "5px 10px", minHeight: "34px", fontSize: "12px" }}
+                          onClick={() => openFormPreview(l[0], s.id)}
                         >
-                          Guide 🎬
+                          Guide
                         </button>
                       </div>
                     );
                   })}
                 </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Guided Routines Bar */}
-        <div className="sect" style={{ marginBottom: "14px" }}>
-          <h2>Associated Sculpt Routines</h2>
-          <span className="mut">Click to preview or launch</span>
-        </div>
-
-        <div className="grid g3">
-          {WORKOUTS.slice(0, 3).map((w) => (
-            <div
-              key={w.id}
-              className="card cl"
-              style={{ borderColor: "rgba(255, 112, 166, 0.3)", cursor: "pointer", padding: "16px" }}
-              onClick={() => setSelectedWorkout(w)}
-            >
-              <div className="cali-acc" style={{ color: "var(--acc)" }}>🌸 GUIDED SCULPT</div>
-              <b style={{ display: "block", fontSize: "17px", marginTop: "6px" }}>{w.n}</b>
-              <div className="mut sm" style={{ margin: "4px 0 12px" }}>
-                {w.tag} · ~{w.mins} min
-              </div>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span className={`pill lv${w.lv}`}>{"●".repeat(w.lv)} L{w.lv}</span>
-                <button
-                  className="btn sm"
-                  style={{ background: "linear-gradient(135deg, #ff70a6 0%, #ff85a1 100%)", color: "#0d0f12", fontWeight: "800" }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    startWorkout(w.id);
-                  }}
-                >
-                  Start →
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Modals */}
-        <WorkoutModal
-          workout={selectedWorkout}
-          onClose={() => setSelectedWorkout(null)}
-        />
-        <ExerciseModal
-          exercise={selectedEx}
-          onClose={() => setSelectedEx(null)}
-          onSelectExercise={(ex) => setSelectedEx(ex)}
-        />
+              )}
+            </section>
+          );
+        })}
       </div>
-    </AuthGate>
+
+      {/* Associated Routines */}
+      <div className="sect">
+        <h2>Associated Sculpt Routines</h2>
+        <span className="mut sm">Preview exercises or launch immediately</span>
+      </div>
+
+      <div className="g3">
+        {WORKOUTS.slice(0, 3).map((w) => (
+          <article key={w.id} className="card" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "14px" }}>
+            <div>
+              <div className="meta-inline" style={{ marginBottom: "6px" }}>
+                <span style={{ color: "var(--acc)" }}>Guided Sculpt</span>
+                <span aria-hidden="true">·</span>
+                <span className="mono-num">~{w.mins} min</span>
+                <span aria-hidden="true">·</span>
+                <span>Level {w.lv}</span>
+              </div>
+              <h3 style={{ fontSize: "17px", margin: "0 0 6px" }}>{w.n}</h3>
+              <p className="mut sm" style={{ margin: 0 }}>{w.tag}</p>
+            </div>
+
+            <div style={{ display: "flex", gap: "8px" }}>
+              <button
+                type="button"
+                className="btn gh sm"
+                style={{ flex: 1 }}
+                onClick={() => setSelectedWorkout(w)}
+              >
+                Preview
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary sm"
+                style={{ flex: 1 }}
+                onClick={() => startWorkout(w.id)}
+              >
+                Start
+              </button>
+            </div>
+          </article>
+        ))}
+      </div>
+
+      <WorkoutModal workout={selectedWorkout} onClose={() => setSelectedWorkout(null)} />
+      <ExerciseModal
+        exercise={selectedEx}
+        onClose={() => setSelectedEx(null)}
+        onSelectExercise={(ex) => setSelectedEx(ex)}
+      />
+    </div>
   );
 }
