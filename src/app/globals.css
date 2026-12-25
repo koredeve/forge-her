@@ -860,6 +860,22 @@ ul.rl li:last-child {
   font-weight: 500;
 }
 
+.tf input {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--ln);
+  color: var(--tx);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 16px;
+  line-height: 1.4;
+  transition: border-color 0.15s ease;
+}
+
+.tf input:hover { border-color: var(--ln-hi); }
+.tf input:focus { border-color: var(--acc); outline: none; }
+.tf input:disabled { opacity: 0.6; }
+
 .ring {
   position: relative;
   width: 240px;

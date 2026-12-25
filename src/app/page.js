@@ -102,8 +102,10 @@ export default function Home() {
           src="/banners/hero.jpg"
           alt="FORGE HER movement studio"
           style={{
+            position: "absolute",
+            inset: 0,
             width: "100%",
-            height: "clamp(300px, 46vh, 410px)",
+            height: "100%",
             objectFit: "cover",
             opacity: 0.34,
             display: "block"
@@ -111,8 +113,8 @@ export default function Home() {
         />
         <div
           style={{
-            position: "absolute",
-            inset: 0,
+            position: "relative",
+            minHeight: "clamp(300px, 46vh, 410px)",
             background: "linear-gradient(180deg, rgba(12, 10, 15, 0.25) 0%, rgba(12, 10, 15, 0.94) 100%)",
             display: "flex",
             flexDirection: "column",
